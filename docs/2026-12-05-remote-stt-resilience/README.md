@@ -11,8 +11,8 @@ attempt and 200 on the second, so a successful result proves the retry path.
 | Flow | Evidence | Verdict |
 |---|---|---|
 | History with remote enabled and no local model; failed/file entries show Retry icons | `01-history-before.png` | PASS |
-| Re-transcribe a failed history entry: mock 503 then 200; entry updates to `REMOTE QA OK` | `02-retranscribe-remote-retry.png`, `mock-stt.log` (attempt 1 = 503, attempt 2 = 200) | PASS |
-| File-entry job through the same background job path: retry a `qa-history.wav` entry; mock returns 200 and entry updates to `REMOTE QA OK` | `03-file-entry-remote.png`, `mock-stt.log` (attempt 3 = 200) | PASS (job path) |
+| Re-transcribe a failed history entry: mock 503 then 200; entry updates to `REMOTE QA OK` | `02-retranscribe-remote-retry.png`, `mock-stt.txt` (attempt 1 = 503, attempt 2 = 200) | PASS |
+| File-entry job through the same background job path: retry a `qa-history.wav` entry; mock returns 200 and entry updates to `REMOTE QA OK` | `03-file-entry-remote.png`, `mock-stt.txt` (attempt 3 = 200) | PASS (job path) |
 | UI "Transcribe File" picker itself | Not exercised in this Xvfb run; the dialog did not open under the mock desktop | BLOCKED |
 | Remote failure with no local model shows the remote error detail | Covered by code path; not separately screenshotted | PENDING |
 | Updater fork channel | Fork release workflow/config changed; no fork release published yet | BLOCKED |
