@@ -22,6 +22,18 @@ Hebrew-only `ivrit` engine on windows labelled `he`. English phonetics became
 Hebrew text. The `language` form field was ignored because `_stt_mixed` never
 received it.
 
+## Deployment environment
+
+The current `voice-cpu` environment explicitly sets
+`VOICE_PRIOR_WEIGHT=20`, which overrides the new default. Set these on both
+VM 200 and CT 151:
+
+```text
+VOICE_PRIOR_WEIGHT=2
+VOICE_MIXED_SWITCH_PENALTY=12
+VOICE_MIXED_KEEP_PROB=0.15
+```
+
 ## Patch `/srv/app/config.py`
 
 ```python
