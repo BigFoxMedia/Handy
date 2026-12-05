@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "signCommand": "cmd /c exit 0"
+    }
+  }
+}

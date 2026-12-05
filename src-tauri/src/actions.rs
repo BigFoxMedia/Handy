@@ -899,15 +899,23 @@ impl ShortcutAction for TranscribeAction {
                                 })
                             }
                             Some(Err(e)) => {
-                                warn!("Remote STT failed, falling back to local: {e}");
-                                emit_transcription_source(
-                                    &ah,
-                                    "local-fallback",
-                                    Some(settings_at_stop.remote_transcription_provider_id.clone()),
-                                    Some(e),
-                                );
-                                tm.initiate_model_load(true);
-                                tm.transcribe_recording(samples)
+                                warn!("Remote STT failed: {e}");
+                                if tm.local_model_available(&settings_at_stop) {
+                                    emit_transcription_source(
+                                        &ah,
+                                        "local-fallback",
+                                        Some(
+                                            settings_at_stop
+                                                .remote_transcription_provider_id
+                                                .clone(),
+                                        ),
+                                        Some(e),
+                                    );
+                                    tm.initiate_model_load(true);
+                                    tm.transcribe_recording(samples)
+                                } else {
+                                    Err(anyhow::anyhow!("Remote transcription failed: {e}"))
+                                }
                             }
                         }
                     } else {

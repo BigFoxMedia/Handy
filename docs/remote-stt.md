@@ -51,13 +51,19 @@ at a detected pause or a 12 s ceiling. Preview text is approximate; the final
 full-recording batch request is authoritative. A preview failure stops the
 live preview only, it does not trigger the local fallback.
 
-## Fallback
+## Fallback and retries
 
-A failed final remote request — configuration, pre-flight probe, network, HTTP
-status, timeout, or malformed response — falls back to the local engine. If
-remote transcription was enabled without a local model selected, the local
-model is loaded on demand for the fallback. A failed fallback is reported
-through the app's notice system.
+A final remote request is attempted up to three times. Transport failures
+(connect/timeout/body read) and HTTP 5xx/408 responses are retried with a
+short delay; configuration and client errors (400/401/403/404/413/422/429)
+are returned at once. Preview requests are not retried.
+
+If every remote attempt fails, Handy falls back to the local engine only when
+a local model is loaded or selected and available on disk. If remote
+transcription was enabled without such a local model, the remote error is
+reported through the app's notice system instead of attempting a local model
+that cannot run. This also applies to background history re-transcription and
+file jobs.
 
 Preview uploads count toward the endpoint's request/quota usage: enabling Live
 preview sends audio during recording, not only at stop.
@@ -69,10 +75,11 @@ request from being attempted.
 
 ## Scope
 
-The remote path currently covers live dictation and the headless
-`--transcribe-file` path. Background history re-transcription and file jobs
-still use the local engine. Live preview applies only to dictation with the
-Live overlay style.
+The remote path covers live dictation, the headless `--transcribe-file` path,
+background history re-transcription, and file jobs. A background remote job
+sends the whole recording in one request; its progress is reported as 0 then
+100 rather than by chunk. Live preview applies only to dictation with the Live
+overlay style.
 
 ## LiteLLM endpoint
 
@@ -98,21 +105,21 @@ Linux (amd64 `.deb`) from the dev container:
   --config src-tauri/tauri.fork.conf.json
 ```
 
-Current 0.10.1 build:
+The fork version is 0.10.3. Release installers and the updater manifest are
+produced by `.github/workflows/fork-release.yml`; it uses
+`tauri.fork-release.conf.json` to sign updater artifacts. Checksums are recorded
+with the release.
+
+The ordinary `.github/workflows/fork-build.yml` remains artifact-only: it uses
+`tauri.fork.conf.json` to disable updater artifacts and makes the Windows
+signing command a no-op. Upstream's signed/Azure build is unchanged.
+
+Historical 0.10.1 artifacts:
 
 ```text
 Handy_0.10.1_amd64.deb
 sha256 7cd66476944ba53ef17644d6c7f9449bc7cc269ec21446090a3f8898c21e6911
-```
 
-Windows installers are built by `.github/workflows/fork-build.yml` on
-`windows-latest`; it uses the same fork config to disable updater artifacts and
-make the Windows signing command a no-op. Upstream's signed/Azure build is
-unchanged.
-
-The 0.10.1 fork build produced both installer formats (unsigned):
-
-```text
 Handy_0.10.1_x64-setup.exe   # NSIS
 sha256 1e5952c9b847a74d7e2a884a7b888c43ce00c7a0b9fcf26755a59bcbfa445eb9
 
@@ -120,4 +127,6 @@ Handy_0.10.1_x64_en-US.msi   # MSI
 sha256 692a9add44e7a3a6d99213e5cb859d2573af9bd1c3040bfbf4b6edf5a4ff123a
 ```
 
-Because they are unsigned, Windows SmartScreen may warn on first launch.
+Because the 0.10.1 Windows installers were unsigned, SmartScreen may warn on
+first launch. The 0.10.3 fork release still uses a no-op Windows signing command
+but signs the updater payloads separately.

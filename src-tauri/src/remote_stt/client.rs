@@ -9,9 +9,11 @@ use serde::Deserialize;
 use std::time::Duration;
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
-const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(60);
+const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(90);
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(10);
 const SAMPLE_RATE: u32 = 16_000;
+const TRANSCRIBE_MAX_ATTEMPTS: usize = 3;
+const TRANSCRIBE_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone)]
 pub struct RemoteTranscribeOptions {
@@ -98,14 +100,63 @@ pub async fn health_check(provider: &TranscriptionProvider, api_key: &str) -> Re
     }
 }
 
+/// One failed remote attempt, with whether another attempt is worth making.
+struct AttemptError {
+    message: String,
+    retryable: bool,
+}
+
+impl AttemptError {
+    fn permanent(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            retryable: false,
+        }
+    }
+
+    fn transient(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            retryable: true,
+        }
+    }
+}
+
+fn retryable_status(status: reqwest::StatusCode) -> bool {
+    status.is_server_error() || status == reqwest::StatusCode::REQUEST_TIMEOUT
+}
+
+fn retryable_request_error(error: &reqwest::Error) -> bool {
+    error.is_timeout() || error.is_connect() || error.is_body() || error.is_decode()
+}
+
 /// Send PCM f32 audio to the remote endpoint and return the transcribed text.
+/// Transient failures are retried a bounded number of times; HTTP client
+/// errors (400/401/403/404/413/422 and similar) are returned at once.
 pub async fn transcribe(
     provider: &TranscriptionProvider,
     api_key: &str,
     audio: &[f32],
     options: &RemoteTranscribeOptions,
 ) -> Result<String, String> {
-    transcribe_with_timeout(provider, api_key, audio, options, TRANSCRIBE_TIMEOUT).await
+    let mut last_message = String::new();
+    for attempt in 1..=TRANSCRIBE_MAX_ATTEMPTS {
+        match transcribe_once(provider, api_key, audio, options, TRANSCRIBE_TIMEOUT).await {
+            Ok(text) => return Ok(text),
+            Err(error) => {
+                last_message = error.message;
+                if !error.retryable || attempt == TRANSCRIBE_MAX_ATTEMPTS {
+                    break;
+                }
+                warn!(
+                    "Remote STT attempt {} failed; retrying in {:?}: {}",
+                    attempt, TRANSCRIBE_RETRY_DELAY, last_message
+                );
+                tokio::time::sleep(TRANSCRIBE_RETRY_DELAY).await;
+            }
+        }
+    }
+    Err(last_message)
 }
 
 /// Preview decodes use a shorter timeout so a slow endpoint cannot hold the
@@ -116,24 +167,26 @@ pub async fn transcribe_preview(
     audio: &[f32],
     options: &RemoteTranscribeOptions,
 ) -> Result<String, String> {
-    transcribe_with_timeout(provider, api_key, audio, options, PREVIEW_TIMEOUT).await
+    transcribe_once(provider, api_key, audio, options, PREVIEW_TIMEOUT)
+        .await
+        .map_err(|error| error.message)
 }
 
-async fn transcribe_with_timeout(
+async fn transcribe_once(
     provider: &TranscriptionProvider,
     api_key: &str,
     audio: &[f32],
     options: &RemoteTranscribeOptions,
     timeout: Duration,
-) -> Result<String, String> {
+) -> Result<String, AttemptError> {
     if provider.base_url.trim().is_empty() {
-        return Err("Provider base URL is empty".to_string());
+        return Err(AttemptError::permanent("Provider base URL is empty"));
     }
     if options.model.trim().is_empty() {
-        return Err("Remote model name is empty".to_string());
+        return Err(AttemptError::permanent("Remote model name is empty"));
     }
 
-    let wav = encode_f32_to_wav_bytes(audio, SAMPLE_RATE)?;
+    let wav = encode_f32_to_wav_bytes(audio, SAMPLE_RATE).map_err(AttemptError::permanent)?;
     let url = transcribe_url(provider, options.translate_to_english);
     debug!(
         "Remote STT POST {} (model={}, audio_bytes={}, translate={})",
@@ -146,7 +199,7 @@ async fn transcribe_with_timeout(
     let file_part = Part::bytes(wav)
         .file_name("audio.wav")
         .mime_str("audio/wav")
-        .map_err(|e| format!("Failed to set MIME: {e}"))?;
+        .map_err(|e| AttemptError::permanent(format!("Failed to set MIME: {e}")))?;
 
     let mut form = Form::new()
         .text("model", options.model.clone())
@@ -167,13 +220,18 @@ async fn transcribe_with_timeout(
         form = form.text("prompt", options.custom_words.join(", "));
     }
 
-    let client = build_client(api_key, timeout)?;
-    let response = client
-        .post(&url)
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|e| format!("Remote STT request failed: {e}"))?;
+    let client = build_client(api_key, timeout).map_err(AttemptError::permanent)?;
+    let response = match client.post(&url).multipart(form).send().await {
+        Ok(response) => response,
+        Err(e) => {
+            let message = format!("Remote STT request failed: {e}");
+            return Err(if retryable_request_error(&e) {
+                AttemptError::transient(message)
+            } else {
+                AttemptError::permanent(message)
+            });
+        }
+    };
 
     let status = response.status();
     if !status.is_success() {
@@ -182,14 +240,25 @@ async fn transcribe_with_timeout(
             .await
             .unwrap_or_else(|_| "<failed to read body>".to_string());
         warn!("Remote STT non-success {status}: {body}");
-        return Err(format!("Remote STT HTTP {status}: {body}"));
+        let message = format!("Remote STT HTTP {status}: {body}");
+        return Err(if retryable_status(status) {
+            AttemptError::transient(message)
+        } else {
+            AttemptError::permanent(message)
+        });
     }
 
-    let parsed: TranscriptionResponse = response
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse remote STT response: {e}"))?;
-    Ok(parsed.text)
+    match response.json::<TranscriptionResponse>().await {
+        Ok(parsed) => Ok(parsed.text),
+        Err(e) => {
+            let message = format!("Failed to parse remote STT response: {e}");
+            if retryable_request_error(&e) {
+                Err(AttemptError::transient(message))
+            } else {
+                Err(AttemptError::permanent(message))
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -370,5 +439,53 @@ mod tests {
         let mut o = opts(false);
         o.model = String::new();
         assert!(transcribe(&p, "k", &[0.0; 16], &o).await.is_err());
+    }
+
+    #[test]
+    fn retryable_status_accepts_server_errors_only() {
+        assert!(retryable_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
+        assert!(retryable_status(reqwest::StatusCode::SERVICE_UNAVAILABLE));
+        assert!(retryable_status(reqwest::StatusCode::REQUEST_TIMEOUT));
+        assert!(!retryable_status(reqwest::StatusCode::BAD_REQUEST));
+        assert!(!retryable_status(reqwest::StatusCode::UNAUTHORIZED));
+        assert!(!retryable_status(reqwest::StatusCode::NOT_FOUND));
+        assert!(!retryable_status(reqwest::StatusCode::PAYLOAD_TOO_LARGE));
+        assert!(!retryable_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
+    }
+
+    #[tokio::test]
+    async fn transcribe_retries_server_errors() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/audio/transcriptions")
+            .with_status(503)
+            .with_body("backend unavailable")
+            .expect(TRANSCRIBE_MAX_ATTEMPTS)
+            .create_async()
+            .await;
+        let p = provider(&server.url());
+        let err = transcribe(&p, "k", &[0.0; 16], &opts(false))
+            .await
+            .unwrap_err();
+        assert!(err.contains("503"));
+        m.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn transcribe_does_not_retry_client_errors() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/audio/transcriptions")
+            .with_status(400)
+            .with_body(r#"{"error":"bad request"}"#)
+            .expect(1)
+            .create_async()
+            .await;
+        let p = provider(&server.url());
+        let err = transcribe(&p, "k", &[0.0; 16], &opts(false))
+            .await
+            .unwrap_err();
+        assert!(err.contains("400"));
+        m.assert_async().await;
     }
 }

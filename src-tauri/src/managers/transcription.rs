@@ -381,6 +381,19 @@ impl TranscriptionManager {
         self.engine.loaded().is_some()
     }
 
+    /// Whether a local fallback can actually run: the model is loaded, or a
+    /// selected model exists on disk and can be loaded on demand.
+    pub fn local_model_available(&self, settings: &AppSettings) -> bool {
+        if self.is_model_loaded() {
+            return true;
+        }
+        let model_id = settings.selected_model.trim();
+        if model_id.is_empty() {
+            return false;
+        }
+        self.model_manager.get_model_path(model_id).is_ok()
+    }
+
     /// Accelerator changes should not disturb the current transcription. Mark
     /// the cached engine stale; the next model-use path reloads it with the
     /// latest settings.

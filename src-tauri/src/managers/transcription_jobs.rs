@@ -20,9 +20,12 @@ use crate::actions::process_transcription_output;
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::transcription::{
-    panic_payload_message, ChunkControl, Transcription, TranscriptionManager,
+    finish_remote_text, panic_payload_message, remote_language_decision, ChunkControl,
+    Transcription, TranscriptionManager,
 };
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
+use crate::remote_stt;
+use crate::settings::get_settings;
 
 /// How often a waiting chunk checks whether dictation has finished.
 const DICTATION_POLL: Duration = Duration::from_millis(200);
@@ -309,14 +312,62 @@ impl TranscriptionJobManager {
             return Err(anyhow!("Recording has no audio samples"));
         }
 
+        let settings = get_settings(&self.app);
         let control = Control {
             manager: self,
             entry_id: entry.id,
             cancelled,
             percent: Cell::new(0),
         };
-        let Some(Transcription { text, language }) = tm.transcribe_in_chunks(samples, &control)?
-        else {
+        control.progress(0, samples.len());
+
+        let transcription = if settings.remote_transcription_enabled {
+            if !control.proceed() {
+                return Ok(JobEnd::Cancelled);
+            }
+
+            match tauri::async_runtime::block_on(remote_stt::transcribe_with_settings(
+                &self.app, &settings, &samples,
+            )) {
+                Ok(raw) => {
+                    if cancelled.load(Ordering::Acquire) {
+                        return Ok(JobEnd::Cancelled);
+                    }
+                    let hint = if settings.selected_language.trim().is_empty()
+                        || settings.selected_language.trim() == "auto"
+                    {
+                        None
+                    } else {
+                        Some(settings.selected_language.clone())
+                    };
+                    let text = finish_remote_text(raw, &settings, hint);
+                    control.progress(samples.len(), samples.len());
+                    Some(Transcription {
+                        text,
+                        language: Some(remote_language_decision(&settings)),
+                    })
+                }
+                Err(e) => {
+                    warn!("Remote STT failed for history entry {}: {}", entry_id, e);
+                    if tm.local_model_available(&settings) {
+                        match tm.transcribe_in_chunks(samples, &control) {
+                            Ok(result) => result,
+                            Err(local_error) => {
+                                return Err(anyhow!(
+                                    "Remote transcription failed: {e}; local fallback failed: {local_error}"
+                                ));
+                            }
+                        }
+                    } else {
+                        return Err(anyhow!("Remote transcription failed: {e}"));
+                    }
+                }
+            }
+        } else {
+            tm.transcribe_in_chunks(samples, &control)?
+        };
+
+        let Some(Transcription { text, language }) = transcription else {
             return Ok(JobEnd::Cancelled);
         };
         if text.is_empty() {
