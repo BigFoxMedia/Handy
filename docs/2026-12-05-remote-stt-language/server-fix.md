@@ -138,3 +138,51 @@ needed there.
 
 Do not mark the language flow PASS until VM 200 and CT 151 both pass. Patching
 only CT 151 fixes the backup, not the primary path.
+
+## Applied deployment — 2026-12-05
+
+Deployed on both hosts as `voice-cpu:2026-12-05-language`, a derived image
+built from `voice-cpu:2026-11-24d` with the patched `main.py` and `config.py`.
+
+Both compose `.env` files now use:
+
+```text
+VOICE_IMAGE=voice-cpu:2026-12-05-language
+VOICE_PRIOR_WEIGHT=2
+VOICE_MIXED_SWITCH_PENALTY=12
+VOICE_MIXED_KEEP_PROB=0.15
+```
+
+Backups and rollback:
+
+- VM 200: `/home/audio-ops/voice-cpu-backup-20261205T233034`
+- CT 151: `/root/voice-cpu-backup-20261206T040335`
+- Both changes were armed with a 30-minute `systemd-run` rollback timer and
+  disarmed only after `/health` and transcription tests passed.
+- Current state: both containers report `voice-cpu:2026-12-05-language`,
+  healthy, `/health` HTTP 200, engines loaded.
+
+Verification evidence:
+
+| Path | Request | Result |
+|---|---|---|
+| CT 151 direct | Hebrew audio, `language=en` | `X-STT-Engine: parakeet`, `X-STT-Language: en`; not `ivrit`/Hebrew |
+| CT 151 direct | Hebrew audio, `language=he` | `X-STT-Engine: ivrit`, Hebrew text |
+| CT 151 direct | English audio, auto | `parakeet`, English text |
+| CT 151 direct | English audio, `language=en` | `parakeet`, English text |
+| VM 200 direct | Hebrew audio, `language=en` | `parakeet`, not `ivrit` |
+| VM 200 direct | Hebrew audio, `language=he` | `ivrit`, Hebrew |
+| VM 200 direct | English auto / `language=en` | `parakeet`, English |
+| nginx `127.0.0.1:29100` | Hebrew audio, `language=en` | `X-Audio-Backend: vm200`, `parakeet`, not `ivrit` |
+| nginx | English auto | `vm200`, `parakeet`, English |
+| LiteLLM `stt-mixed` | Hebrew audio, `language=en` | `vm200`, `parakeet`, not `ivrit` |
+| LiteLLM `stt-mixed` | Hebrew audio, `language=he` | `ivrit`, Hebrew |
+| LiteLLM `stt-whisper-local` | English audio, `language=en` | final mode, `parakeet`, English |
+
+Residual limitation: the auto (`language` omitted) `stt-mixed` path still
+misclassified a deliberately Hebrew-accented synthetic English clip as Hebrew,
+because the language ID judged the clip itself Hebrew. The robust fix for
+accented English is the explicit `language=en` path. Handy's default
+`selected_language` is `auto`, which omits the field; users dictating English
+should select English in Handy (or otherwise send `language=en`).
+

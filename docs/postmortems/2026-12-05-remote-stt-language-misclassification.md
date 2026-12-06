@@ -1,10 +1,10 @@
 # Postmortem: English-only dictation returned Hebrew segments
 
 Date: 2026-12-05
-Status: root-caused; server patch prepared, deployment BLOCKED on VM 200 access
+Status: root-caused; patched and deployed to VM 200 and CT 151 on 2026-12-05
 System: `voice-cpu` service behind LiteLLM `stt-whisper-local`
 Severity: sev3
-Owner: OpenCode lead session; operator owns deployment
+Owner: OpenCode lead session; deployment performed with operator authorization
 
 ## Summary
 
@@ -90,13 +90,14 @@ Prepared in `docs/2026-12-05-remote-stt-language/server-fix.md`:
 - Restrict the global language to `MIXED_LANGS`.
 - Keep `ivrit` only for explicit Hebrew or strong Hebrew evidence.
 
-Regression checks (server-side, not yet run):
+Regression checks (server-side, run after deployment on 2026-12-05):
 
-- English clip, auto, `stt-mixed` -> no Hebrew segments.
-- English clip, `language=en` -> no Hebrew segments and no `ivrit`.
-- Hebrew clip, auto or `language=he` -> Hebrew.
-- Russian clip, auto -> Russian.
-- Run through nginx and LiteLLM on VM 200 and CT 151.
+- English clip, auto, `stt-mixed` -> English; `parakeet`, no `ivrit` (clean TTS English).
+- English clip, `language=en` -> English; `parakeet`, no `ivrit`.
+- Hebrew clip, `language=en` -> `parakeet`, not `ivrit`; transliterated English, no Hebrew letters.
+- Hebrew clip, `language=he` -> `ivrit`, Hebrew.
+- English clip through nginx (`vm200`) and LiteLLM `stt-mixed` -> `parakeet`, English.
+- Residual: auto (`language` omitted) on deliberately Hebrew-accented synthetic English still chose `ivrit`; explicit `language=en` is the robust path.
 
 ## What worked
 
