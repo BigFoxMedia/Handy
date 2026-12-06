@@ -8,6 +8,12 @@ on:
   # Linux runs on the self-hosted handy-linux runner; Windows uses
   # HANDY_WINDOWS_RUNNER when registered, otherwise GitHub-hosted windows-latest.
   workflow_dispatch:
+    inputs:
+      build-windows:
+        description: "Also build Windows artifacts (requires Windows runner / GitHub minutes)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
