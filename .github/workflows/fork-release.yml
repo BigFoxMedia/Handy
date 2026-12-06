@@ -12,7 +12,7 @@ jobs:
   create-release:
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    runs-on: handy-linux
     outputs:
       release-id: ${{ steps.create-release.outputs.result }}
       version: ${{ steps.get-version.outputs.version }}
@@ -56,15 +56,20 @@ jobs:
       matrix:
         include:
           - platform: "ubuntu-24.04"
+            runner: "handy-linux"
             args: "--bundles deb,appimage --config src-tauri/tauri.fork-release.conf.json"
             target: "x86_64-unknown-linux-gnu"
+          # Windows needs a Windows runner; change this to "handy-windows"
+          # once that runner is registered. Until then it remains GitHub-hosted.
           - platform: "windows-latest"
+            runner: "windows-latest"
             args: "--bundles nsis,msi --config src-tauri/tauri.fork-release.conf.json"
             target: "x86_64-pc-windows-msvc"
 
     uses: ./.github/workflows/build.yml
     with:
       platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
       target: ${{ matrix.target }}
       build-args: ${{ matrix.args }}
       sign-binaries: false

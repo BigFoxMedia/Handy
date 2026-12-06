@@ -1,12 +1,12 @@
 name: "Main Branch Build"
 
-# Runs the full cross-platform build on every push to main so breakage is
-# caught before a manual release is triggered. Artifacts are kept for 30 days
-# so any commit on main has a downloadable, testable build.
+# Manual full cross-platform build. Automatic main-push builds are disabled
+# because the GitHub free account's Actions minutes are limited; Linux builds
+# run on the self-hosted handy-linux runner, macOS/ARM/Windows still need
+# dedicated runners or GitHub-hosted minutes.
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -21,30 +21,38 @@ jobs:
       matrix:
         include:
           - platform: "macos-26"
+            runner: "macos-26"
             args: "--target aarch64-apple-darwin"
             target: "aarch64-apple-darwin"
           - platform: "macos-latest"
+            runner: "macos-latest"
             args: "--target x86_64-apple-darwin"
             target: "x86_64-apple-darwin"
           - platform: "ubuntu-22.04"
+            runner: "handy-linux"
             args: "--bundles deb"
             target: "x86_64-unknown-linux-gnu"
           - platform: "ubuntu-24.04"
+            runner: "handy-linux"
             args: "--bundles appimage,rpm"
             target: "x86_64-unknown-linux-gnu"
           - platform: "ubuntu-24.04-arm"
+            runner: "ubuntu-24.04-arm"
             args: "--bundles appimage,deb,rpm"
             target: "aarch64-unknown-linux-gnu"
           - platform: "windows-latest"
+            runner: "windows-latest"
             args: ""
             target: "x86_64-pc-windows-msvc"
           - platform: "windows-11-arm"
+            runner: "windows-11-arm"
             args: "--target aarch64-pc-windows-msvc"
             target: "aarch64-pc-windows-msvc"
 
     uses: ./.github/workflows/build.yml
     with:
       platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
       target: ${{ matrix.target }}
       build-args: ${{ matrix.args }}
       upload-artifacts: true
