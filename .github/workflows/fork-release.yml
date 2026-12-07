@@ -12,7 +12,7 @@ jobs:
   create-release:
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    runs-on: handy-linux
     outputs:
       release-id: ${{ steps.create-release.outputs.result }}
       version: ${{ steps.get-version.outputs.version }}
@@ -44,29 +44,34 @@ jobs:
             })
             return data.id
 
-  publish-tauri:
+  linux:
     permissions:
       contents: write
     needs: create-release
-    strategy:
-      fail-fast: false
-      # tauri-action writes latest.json per build; serialize the matrix so the
-      # manifest is assembled deterministically instead of racing.
-      max-parallel: 1
-      matrix:
-        include:
-          - platform: "ubuntu-24.04"
-            args: "--bundles deb,appimage --config src-tauri/tauri.fork-release.conf.json"
-            target: "x86_64-unknown-linux-gnu"
-          - platform: "windows-latest"
-            args: "--bundles nsis,msi --config src-tauri/tauri.fork-release.conf.json"
-            target: "x86_64-pc-windows-msvc"
-
     uses: ./.github/workflows/build.yml
     with:
-      platform: ${{ matrix.platform }}
-      target: ${{ matrix.target }}
-      build-args: ${{ matrix.args }}
+      platform: "ubuntu-24.04"
+      runner: "handy-linux"
+      target: "x86_64-unknown-linux-gnu"
+      build-args: "--bundles deb,appimage --config src-tauri/tauri.fork-release.conf.json"
+      sign-binaries: false
+      sign-updater: true
+      asset-prefix: "handy-fork"
+      upload-artifacts: false
+      release-id: ${{ needs.create-release.outputs.release-id }}
+      no-cache: true
+    secrets: inherit
+
+  windows:
+    permissions:
+      contents: write
+    needs: [create-release, linux]
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: "windows-latest"
+      runner: ${{ vars.HANDY_WINDOWS_RUNNER || 'windows-latest' }}
+      target: "x86_64-pc-windows-msvc"
+      build-args: "--bundles nsis,msi --config src-tauri/tauri.fork-release.conf.json"
       sign-binaries: false
       sign-updater: true
       asset-prefix: "handy-fork"
