@@ -105,7 +105,7 @@ Linux (amd64 `.deb`) from the dev container:
   --config src-tauri/tauri.fork.conf.json
 ```
 
-The fork version is 0.10.3. Release installers and the updater manifest are
+The fork version is 0.10.4 (upstream base v0.10.3). Release installers and the updater manifest are
 produced by `.github/workflows/fork-release.yml`; it uses
 `tauri.fork-release.conf.json` to sign updater artifacts. Checksums are recorded
 with the release.
@@ -128,5 +128,5 @@ sha256 692a9add44e7a3a6d99213e5cb859d2573af9bd1c3040bfbf4b6edf5a4ff123a
 ```
 
 Because the 0.10.1 Windows installers were unsigned, SmartScreen may warn on
-first launch. The 0.10.3 fork release still uses a no-op Windows signing command
+first launch. The 0.10.4 fork release still uses a no-op Windows signing command
 but signs the updater payloads separately.
