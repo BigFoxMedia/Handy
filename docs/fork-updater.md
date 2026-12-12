@@ -53,7 +53,7 @@ backup.
 
 ## Publishing a fork release
 
-1. Bump the fork version above the official one. This branch uses `0.10.3`.
+1. Bump the fork version above the official one. This branch uses `0.10.4` (upstream base `v0.10.3`).
 2. Run the **Fork Release** workflow
    (`.github/workflows/fork-release.yml`) from GitHub Actions. It:
    - creates a draft `v<version>` release;
