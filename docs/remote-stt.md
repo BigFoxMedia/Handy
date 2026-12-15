@@ -23,11 +23,23 @@ Settings → Remote STT:
 - **API key** — optional. Empty means no `Authorization` header.
 - **Model** — the server's model name. The refresh button fetches `/models`
   from the endpoint.
+- **Language** — Auto (default) lets the server detect the language. Picking a
+  language sends that code as the `language` field. The value is shared with the
+  local model's language setting.
 - **Test connection** — probes the health path.
 
 The default Custom and LocalAI providers are intentionally empty: the user
 fills in the base URL and model for their own server. No endpoint address is
 hardcoded.
+
+## Retry with a language
+
+Each History entry's retry button opens a small dialog. The dialog defaults to
+the current app language (or the language explicitly selected when the entry
+was recorded). Choosing Auto omits the `language` field and lets the server
+detect; choosing a language sends it for that retry only. The background job
+overrides the app setting for that one run and records the resulting language
+in History.
 
 ## Request contract
 

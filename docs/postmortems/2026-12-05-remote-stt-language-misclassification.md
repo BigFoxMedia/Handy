@@ -132,3 +132,15 @@ Mixed-language transcription needs an explicit-language lock and a confidence
 floor before switching engines. A Hebrew-only engine must never be selected for
 an English window. Every language path needs a regression clip and a logged
 engine/language outcome, on the primary and the backup.
+
+## Follow-up 2026-12-14
+
+The whole-file `stt-final` path was still using ECAPA with the Hebrew prior and
+routed accented English to `ivrit`. It now uses the generic Whisper `turbo`
+model's own `detect_language`, which read the 2026-12-14 English clip as English
+at 0.99985. Explicit `language=he` still uses `ivrit`; auto Hebrew above the
+configured confidence also uses `ivrit`. English final-mode requests try `turbo`
+before `parakeet`.
+
+Handy now exposes a Remote STT language selector and a per-history-entry retry
+dialog that sends an explicit language for that retry only.
