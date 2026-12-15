@@ -1086,31 +1086,17 @@ impl TranscriptionManager {
     /// `audio` runs with: the loaded model, the settings, and the language
     /// resolved for it.
     fn batch_context(&self, audio: &[f32]) -> Result<BatchContext> {
-        self.wait_for_model_load();
-        let settings = get_settings(&self.app_handle);
-        self.batch_context_with_settings(audio, settings)
-    }
-
-    fn wait_for_model_load(&self) {
-        let mut is_loading = self.is_loading.lock().unwrap();
-        while *is_loading {
-            is_loading = self.loading_condvar.wait(is_loading).unwrap();
+        {
+            let mut is_loading = self.is_loading.lock().unwrap();
+            while *is_loading {
+                is_loading = self.loading_condvar.wait(is_loading).unwrap();
+            }
         }
-    }
-
-    /// As `batch_context`, but with caller-supplied settings. Background retry
-    /// uses this to override the language for one job without changing the
-    /// persisted setting.
-    fn batch_context_with_settings(
-        &self,
-        audio: &[f32],
-        settings: AppSettings,
-    ) -> Result<BatchContext> {
-        self.wait_for_model_load();
         let Some(info) = self.engine.loaded() else {
             return Err(anyhow::anyhow!("Model is not loaded for transcription."));
         };
 
+        let settings = get_settings(&self.app_handle);
         // Validate against the model that's actually loaded (which can differ
         // from settings.selected_model when a caller loaded a specific model —
         // e.g. the --transcribe-file path's --model), not the persisted
@@ -1327,10 +1313,10 @@ pub(crate) fn finish_remote_text(
 ) -> String {
     let output_language = if settings.translate_to_english {
         OutputLanguageEvidence::TranslatedToEnglish
-    } else if let Some(language) = language_hint {
-        OutputLanguageEvidence::UserSelected(language)
     } else if let Some(language) = detected_language {
         OutputLanguageEvidence::ModelDetected(language)
+    } else if let Some(language) = language_hint {
+        OutputLanguageEvidence::UserSelected(language)
     } else {
         OutputLanguageEvidence::Unknown
     };
@@ -1379,12 +1365,18 @@ pub(crate) fn remote_language_decision_with_detected(
                 && !language.eq_ignore_ascii_case("unknown") =>
         {
             let requested = settings.remote_transcription_language.trim();
-            let requested_auto = requested.is_empty() || requested.eq_ignore_ascii_case("auto");
-            let source = if requested_auto || !requested.eq_ignore_ascii_case(language.as_str()) {
-                LanguageSource::Model
-            } else {
-                LanguageSource::Selected
+            let requested_norm = match requested {
+                "zh-Hans" | "zh-Hant" => "zh",
+                other => other,
             };
+            let requested_auto =
+                requested_norm.is_empty() || requested_norm.eq_ignore_ascii_case("auto");
+            let source =
+                if requested_auto || !requested_norm.eq_ignore_ascii_case(language.as_str()) {
+                    LanguageSource::Model
+                } else {
+                    LanguageSource::Selected
+                };
             LanguageDecision {
                 language: Some(language),
                 source,
@@ -2143,6 +2135,11 @@ mod tests {
         settings.remote_transcription_language = "Auto".to_string();
         let case_auto = remote_language_decision_with_detected(&settings, Some("en".to_string()));
         assert_eq!(case_auto.source, LanguageSource::Model);
+
+        settings.remote_transcription_language = "zh-Hant".to_string();
+        let script_tag = remote_language_decision_with_detected(&settings, Some("zh".to_string()));
+        assert_eq!(script_tag.language.as_deref(), Some("zh"));
+        assert_eq!(script_tag.source, LanguageSource::Selected);
     }
 
     #[test]

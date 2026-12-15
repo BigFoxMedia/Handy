@@ -13,7 +13,6 @@ use super::{
 use crate::audio_toolkit::chunking::Chunker;
 use crate::engine_supervisor::EngineError;
 use crate::managers::audio::create_detector;
-use crate::settings::get_settings;
 
 /// Tries per chunk when a dictation's cancel interrupts it.
 const MAX_CHUNK_ATTEMPTS: usize = 3;
@@ -41,18 +40,6 @@ impl TranscriptionManager {
         audio: Vec<f32>,
         control: &dyn ChunkControl,
     ) -> Result<Option<Transcription>> {
-        self.transcribe_in_chunks_with_language(audio, control, None)
-    }
-
-    /// As `transcribe_in_chunks`, but with an optional language override for
-    /// this run only. `"auto"` forces auto detection; `None` keeps the persisted
-    /// setting.
-    pub fn transcribe_in_chunks_with_language(
-        &self,
-        audio: Vec<f32>,
-        control: &dyn ChunkControl,
-        language: Option<String>,
-    ) -> Result<Option<Transcription>> {
         let started = Instant::now();
         let total = audio.len();
         if total == 0 {
@@ -64,17 +51,13 @@ impl TranscriptionManager {
 
         self.touch_activity();
         self.initiate_model_load(false);
-        let mut settings = get_settings(&self.app_handle);
-        if let Some(language) = language {
-            settings.selected_language = language;
-        }
         // Read once: the model can't change until the job ends.
         let BatchContext {
             settings,
             active_model,
             setup,
             ..
-        } = self.batch_context_with_settings(&audio, settings)?;
+        } = self.batch_context(&audio)?;
 
         let backend = settings.vad_backend;
         let app_handle = self.app_handle.clone();

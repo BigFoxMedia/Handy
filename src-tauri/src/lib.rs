@@ -365,7 +365,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             id if id.starts_with("language_select:") => {
                 let language = id.strip_prefix("language_select:").unwrap().to_string();
                 if let Err(e) =
-                    shortcut::change_tray_language_setting(app.clone(), language.clone())
+                    shortcut::change_selected_language_setting(app.clone(), language.clone())
                 {
                     log::error!("Failed to switch language via tray: {}", e);
                     return;

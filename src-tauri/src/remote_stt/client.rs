@@ -533,6 +533,52 @@ mod tests {
         assert_eq!(form_language(Some("zh-Hans")), Some("zh".to_string()));
     }
 
+    #[tokio::test]
+    async fn transcribe_sends_the_explicit_language_field() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/audio/transcriptions")
+            .match_request(|req| {
+                let body = req
+                    .body()
+                    .map(|b| String::from_utf8_lossy(b))
+                    .unwrap_or_default();
+                body.contains("name=\"language\"") && body.contains("\r\n\r\nhe\r\n")
+            })
+            .with_status(200)
+            .with_body(r#"{"text":"hello"}"#)
+            .create_async()
+            .await;
+        let p = provider(&server.url());
+        let mut o = opts(false);
+        o.language = Some("he".to_string());
+        transcribe(&p, "k", &[0.0; 1600], &o).await.unwrap();
+        m.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn transcribe_omits_the_language_field_for_auto() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/audio/transcriptions")
+            .match_request(|req| {
+                let body = req
+                    .body()
+                    .map(|b| String::from_utf8_lossy(b))
+                    .unwrap_or_default();
+                !body.contains("name=\"language\"")
+            })
+            .with_status(200)
+            .with_body(r#"{"text":"hello"}"#)
+            .create_async()
+            .await;
+        let p = provider(&server.url());
+        transcribe(&p, "k", &[0.0; 1600], &opts(false))
+            .await
+            .unwrap();
+        m.assert_async().await;
+    }
+
     #[test]
     fn retryable_status_accepts_server_errors_only() {
         assert!(retryable_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
