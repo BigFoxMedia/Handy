@@ -996,10 +996,11 @@ async deleteHistoryEntry(id: number) : Promise<Result<null, string>> {
 },
 /**
  * Queues the entry to be transcribed again with the current model. An
- * explicit `language` overrides the app setting for this retry only; `"auto"`
- * forces server detection, a code forces that language, and `null` keeps the
- * current setting (used internally for file jobs). Its progress and outcome
- * arrive as `TranscriptionJob` events.
+ * explicit `language` overrides the Remote STT language for this retry only;
+ * `"auto"` forces server detection, a code forces that language, and `null`
+ * keeps the current Remote STT setting (used internally for file jobs). If
+ * remote fails, the local fallback keeps the local language setting. Its
+ * progress and outcome arrive as `TranscriptionJob` events.
  */
 async retryHistoryEntryTranscription(id: number, language: string | null) : Promise<void> {
     await TAURI_INVOKE("retry_history_entry_transcription", { id, language });

@@ -169,8 +169,8 @@ impl TranscriptionJobManager {
     }
 
     /// Queues the entry to be transcribed again from its recording, ahead
-    /// of any file. `language` overrides the current setting for this job
-    /// only; `None` uses the app's selected language.
+    /// of any file. `language` overrides the Remote STT language for this job
+    /// only; `None` uses the current Remote STT setting.
     pub fn retry(&self, entry_id: i64, language: Option<String>) {
         self.queue(entry_id, true, language);
     }

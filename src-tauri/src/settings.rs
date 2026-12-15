@@ -1426,8 +1426,10 @@ fn apply_settings_migrations(
         settings.remote_transcription_language =
             if selected.is_empty() || selected.eq_ignore_ascii_case("auto") {
                 "auto".to_string()
+            } else if selected == "zh-Hans" || selected == "zh-Hant" {
+                "zh".to_string()
             } else {
-                settings.selected_language.clone()
+                selected.to_string()
             };
         updated = true;
     }
@@ -1804,6 +1806,15 @@ mod tests {
         let old_store = serde_json::json!({ "selected_language": "auto" });
         assert!(apply_settings_migrations(&mut settings, &old_store));
         assert_eq!(settings.remote_transcription_language, "auto");
+    }
+
+    #[test]
+    fn legacy_chinese_intent_migrates_to_remote_zh() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "zh-Hant".to_string();
+        let old_store = serde_json::json!({ "selected_language": "zh-Hant" });
+        assert!(apply_settings_migrations(&mut settings, &old_store));
+        assert_eq!(settings.remote_transcription_language, "zh");
     }
 
     /// Every field must survive a partial store: a missing key must never fail

@@ -37,8 +37,8 @@ hardcoded.
 
 Each History entry's retry button opens a small dialog when Remote STT is on.
 The dialog defaults to the current Remote STT language setting. Choosing Auto
-sends `auto`, so the client omits the `language` field and lets the server
-detect; choosing a language sends it for that retry only. The background job
+stores `auto`; the client omits the `language` field and lets the server
+detect. Choosing a language sends it for that retry only. The background job
 overrides the remote language for that one run; if remote fails and Handy falls
 back to a local model, that fallback keeps the local language setting. If the
 server reports its language in the `X-STT-Language` header, History records
