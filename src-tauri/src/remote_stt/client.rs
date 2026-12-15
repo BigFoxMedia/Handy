@@ -150,9 +150,10 @@ fn retryable_request_error(error: &reqwest::Error) -> bool {
     error.is_timeout() || error.is_connect() || error.is_body() || error.is_decode()
 }
 
-/// Send PCM f32 audio to the remote endpoint and return the transcribed text.
-/// Transient failures are retried a bounded number of times; HTTP client
-/// errors (400/401/403/404/413/422 and similar) are returned at once.
+/// Send PCM f32 audio to the remote endpoint and return the transcription plus
+/// the server's reported language when present. Transient failures are retried
+/// a bounded number of times; HTTP client errors (400/401/403/404/413/422 and
+/// similar) are returned at once.
 pub async fn transcribe(
     provider: &TranscriptionProvider,
     api_key: &str,
@@ -271,7 +272,11 @@ async fn transcribe_once(
         .get("x-stt-language")
         .and_then(|value| value.to_str().ok())
         .map(str::trim)
-        .filter(|value| !value.is_empty() && *value != "unknown")
+        .filter(|value| {
+            !value.is_empty()
+                && !value.eq_ignore_ascii_case("unknown")
+                && !value.eq_ignore_ascii_case("auto")
+        })
         .map(str::to_string);
 
     match response.json::<TranscriptionResponse>().await {
@@ -419,6 +424,27 @@ mod tests {
         assert_eq!(result.text, "hello world");
         assert_eq!(result.language.as_deref(), Some("en"));
         m.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn transcribe_ignores_auto_and_unknown_language_headers() {
+        for header in ["auto", "Unknown", "unknown"] {
+            let mut server = mockito::Server::new_async().await;
+            let m = server
+                .mock("POST", "/audio/transcriptions")
+                .with_status(200)
+                .with_header("content-type", "application/json")
+                .with_header("x-stt-language", header)
+                .with_body(r#"{"text":"hello"}"#)
+                .create_async()
+                .await;
+            let p = provider(&server.url());
+            let result = transcribe(&p, "k", &[0.0; 1600], &opts(false))
+                .await
+                .unwrap();
+            assert_eq!(result.language, None, "{header}");
+            m.assert_async().await;
+        }
     }
 
     #[tokio::test]

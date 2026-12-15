@@ -514,6 +514,8 @@ pub struct AppSettings {
     pub remote_transcription_enabled: bool,
     #[serde(default)]
     pub remote_transcription_streaming_enabled: bool,
+    #[serde(default = "default_remote_transcription_language")]
+    pub remote_transcription_language: String,
     #[serde(default = "default_remote_transcription_provider_id")]
     pub remote_transcription_provider_id: String,
     #[serde(default = "default_remote_transcription_providers")]
@@ -912,6 +914,10 @@ fn default_typing_tool() -> TypingTool {
     TypingTool::Auto
 }
 
+fn default_remote_transcription_language() -> String {
+    "auto".to_string()
+}
+
 fn default_remote_transcription_provider_id() -> String {
     "custom".to_string()
 }
@@ -1197,6 +1203,7 @@ pub fn get_default_settings() -> AppSettings {
         post_process_selected_prompt_id: None,
         remote_transcription_enabled: false,
         remote_transcription_streaming_enabled: false,
+        remote_transcription_language: default_remote_transcription_language(),
         remote_transcription_provider_id: default_remote_transcription_provider_id(),
         remote_transcription_providers: default_remote_transcription_providers(),
         remote_transcription_api_keys: default_remote_transcription_api_keys(),

@@ -587,12 +587,12 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
             app, &settings, &samples,
         )) {
             Ok(remote) => {
-                let hint = if settings.selected_language.is_empty()
-                    || settings.selected_language == "auto"
+                let hint = if settings.remote_transcription_language.is_empty()
+                    || settings.remote_transcription_language == "auto"
                 {
                     None
                 } else {
-                    Some(settings.selected_language.clone())
+                    Some(settings.remote_transcription_language.clone())
                 };
                 let text = crate::managers::transcription::finish_remote_text(
                     remote.text,
@@ -883,6 +883,7 @@ pub fn run(cli_args: CliArgs) {
             helpers::clamshell::is_laptop,
             commands::remote_transcription::change_remote_transcription_enabled_setting,
             commands::remote_transcription::change_remote_transcription_streaming_enabled_setting,
+            commands::remote_transcription::change_remote_transcription_language_setting,
             commands::remote_transcription::set_remote_transcription_provider,
             commands::remote_transcription::change_remote_transcription_base_url_setting,
             commands::remote_transcription::change_remote_transcription_api_key_setting,

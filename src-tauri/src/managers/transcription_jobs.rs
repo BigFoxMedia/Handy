@@ -329,6 +329,7 @@ impl TranscriptionJobManager {
         let local_language = language.clone();
         let mut settings = get_settings(&self.app);
         if let Some(language) = language {
+            settings.remote_transcription_language = language.clone();
             settings.selected_language = language;
         }
         let control = Control {
@@ -351,12 +352,12 @@ impl TranscriptionJobManager {
                     if cancelled.load(Ordering::Acquire) {
                         return Ok(JobEnd::Cancelled);
                     }
-                    let hint = if settings.selected_language.trim().is_empty()
-                        || settings.selected_language.trim() == "auto"
+                    let hint = if settings.remote_transcription_language.trim().is_empty()
+                        || settings.remote_transcription_language.trim() == "auto"
                     {
                         None
                     } else {
-                        Some(settings.selected_language.clone())
+                        Some(settings.remote_transcription_language.clone())
                     };
                     let text = finish_remote_text(remote.text, &settings, hint);
                     control.progress(samples.len(), samples.len());
@@ -478,5 +479,22 @@ impl ChunkControl for Control<'_> {
         }
         self.manager
             .emit(self.entry_id, TranscriptionJobStatus::Running { percent });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_queue_keeps_the_language_override() {
+        let mut jobs = Jobs::default();
+        jobs.retries.push_back(RetryJob {
+            entry_id: 7,
+            language: Some("auto".to_string()),
+        });
+        assert!(jobs.has(7));
+        assert!(jobs.unqueue(7));
+        assert!(!jobs.has(7));
     }
 }

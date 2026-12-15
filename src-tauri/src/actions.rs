@@ -883,13 +883,14 @@ impl ShortcutAction for TranscribeAction {
                             Some(Ok(remote)) => {
                                 let provider_id =
                                     settings_at_stop.remote_transcription_provider_id.clone();
-                                let language_hint = if settings_at_stop.selected_language.is_empty()
-                                    || settings_at_stop.selected_language == "auto"
-                                {
-                                    None
-                                } else {
-                                    Some(settings_at_stop.selected_language.clone())
-                                };
+                                let language_hint =
+                                    if settings_at_stop.remote_transcription_language.is_empty()
+                                        || settings_at_stop.remote_transcription_language == "auto"
+                                    {
+                                        None
+                                    } else {
+                                        Some(settings_at_stop.remote_transcription_language.clone())
+                                    };
                                 let text = finish_remote_text(
                                     remote.text,
                                     &settings_at_stop,
