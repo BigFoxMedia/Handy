@@ -421,7 +421,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     ],
     [i18n.language, t],
   );
-  const defaultRetryLanguage = settings?.remote_transcription_language ?? "auto";
+  const defaultRetryLanguage =
+    settings?.remote_transcription_language ?? "auto";
   const textRef = useRef<HTMLParagraphElement>(null);
 
   // Queued or being transcribed in the background.
