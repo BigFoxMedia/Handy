@@ -25,7 +25,8 @@ Settings → Remote STT:
   from the endpoint.
 - **Language** — Auto (default) lets the server detect the language. Picking a
   language sends that code as the `language` field. This is separate from the
-  local model's language setting.
+  local model's language setting and applies to both final and live-preview
+  remote requests.
 - **Test connection** — probes the health path.
 
 The default Custom and LocalAI providers are intentionally empty: the user
@@ -38,9 +39,10 @@ Each History entry's retry button opens a small dialog when Remote STT is on.
 The dialog defaults to the current Remote STT language setting. Choosing Auto
 sends `auto`, so the client omits the `language` field and lets the server
 detect; choosing a language sends it for that retry only. The background job
-overrides the remote language for that one run. If the server reports its
-language in the `X-STT-Language` header, History records that; for a translation
-request it records `en`.
+overrides the remote language for that one run; if remote fails and Handy falls
+back to a local model, that fallback keeps the local language setting. If the
+server reports its language in the `X-STT-Language` header, History records
+that; for a translation request it records `en`.
 
 ## Request contract
 

@@ -5,7 +5,7 @@
 //! is emitted through the same `StreamTextEvent` the local streaming overlay
 //! uses. The final text is still produced by the full-recording batch request.
 
-use crate::managers::transcription::{finish_remote_text, StreamTextEvent};
+use crate::managers::transcription::{finish_remote_text, remote_language_hint, StreamTextEvent};
 use crate::remote_stt::{transcribe_preview, RemoteTranscribeOptions};
 use crate::settings::{AppSettings, TranscriptionProvider};
 use log::{debug, warn};
@@ -157,7 +157,7 @@ impl RemotePreviewManager {
 
         let options = RemoteTranscribeOptions {
             model,
-            language: Some(settings.selected_language.clone()),
+            language: Some(settings.remote_transcription_language.clone()),
             custom_words: settings.custom_words.clone(),
             translate_to_english: settings.translate_to_english,
         };
@@ -244,12 +244,7 @@ fn run_preview_worker(
     let mut last_decoded = 0;
     let mut failures = 0;
     let mut committed = String::new();
-    let language_hint =
-        if settings.selected_language.is_empty() || settings.selected_language == "auto" {
-            None
-        } else {
-            Some(settings.selected_language.clone())
-        };
+    let language_hint = remote_language_hint(&settings);
 
     loop {
         if cancel.load(Ordering::Acquire) || session_atomic.load(Ordering::SeqCst) != session {
@@ -303,7 +298,7 @@ fn run_preview_worker(
             match preview_transcribe(&provider, &api_key, &samples, &options) {
                 Ok(raw) => {
                     failures = 0;
-                    let text = finish_remote_text(raw, &settings, language_hint.clone());
+                    let text = finish_remote_text(raw, &settings, language_hint.clone(), None);
                     if !text.is_empty() {
                         if !committed.is_empty() {
                             committed.push(' ');
@@ -331,7 +326,7 @@ fn run_preview_worker(
             match preview_transcribe(&provider, &api_key, &samples, &options) {
                 Ok(raw) => {
                     failures = 0;
-                    let tentative = finish_remote_text(raw, &settings, language_hint.clone());
+                    let tentative = finish_remote_text(raw, &settings, language_hint.clone(), None);
                     emit_stream_text(&app, &session_atomic, session, &committed, &tentative);
                 }
                 Err(e) => {

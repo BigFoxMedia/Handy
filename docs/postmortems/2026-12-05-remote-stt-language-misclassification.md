@@ -142,5 +142,8 @@ at 0.99985. Explicit `language=he` still uses `ivrit`; auto Hebrew above the
 configured confidence also uses `ivrit`. English final-mode requests try `turbo`
 before `parakeet`.
 
-Handy now exposes a Remote STT language selector and a per-history-entry retry
-dialog that sends an explicit language for that retry only.
+Handy now exposes a Remote STT language selector, separate from the local model
+language, and a per-history-entry retry dialog that sends an explicit remote
+language for that retry only. Existing stores migrate their old
+`selected_language` choice into the new remote setting, and live preview uses
+the same remote language as the final request.
