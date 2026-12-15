@@ -130,9 +130,20 @@ const HeaderButton: React.FC<HeaderButtonProps> = ({
 );
 
 export const HistorySettings: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const osType = useOsType();
+  const { settings } = useSettings();
   const jobs = useTranscriptionJobsStore((state) => state.jobs);
+  const retryLanguageOptions = useMemo(
+    () => [
+      { value: "auto", label: t("settings.general.language.auto") },
+      ...LANGUAGES.map((language) => ({
+        value: language.code,
+        label: languageName(language.code, i18n.language),
+      })),
+    ],
+    [i18n.language, t],
+  );
   const reads = useFileReadsStore((state) => state.reads);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -341,6 +352,13 @@ export const HistorySettings: React.FC = () => {
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
                 cancelTranscription={commands.cancelHistoryEntryTranscription}
+                remoteTranscriptionEnabled={
+                  settings?.remote_transcription_enabled ?? false
+                }
+                remoteLanguage={
+                  settings?.remote_transcription_language?.trim() || "auto"
+                }
+                retryLanguageOptions={retryLanguageOptions}
               />
             ))}
           </div>
@@ -390,6 +408,9 @@ interface HistoryEntryProps {
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number, language: string | null) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
+  remoteTranscriptionEnabled: boolean;
+  remoteLanguage: string;
+  retryLanguageOptions: { value: string; label: string }[];
 }
 
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
@@ -401,9 +422,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   deleteAudio,
   retryTranscription,
   cancelTranscription,
+  remoteTranscriptionEnabled,
+  remoteLanguage,
+  retryLanguageOptions,
 }) => {
   const { t, i18n } = useTranslation();
-  const { settings } = useSettings();
   const [showCopied, setShowCopied] = useState(false);
   // Pressed cancel: a running job stops after its current chunk.
   const [cancelling, setCancelling] = useState(false);
@@ -411,18 +434,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [overflows, setOverflows] = useState(false);
   const [retryDialogOpen, setRetryDialogOpen] = useState(false);
   const [retryLanguage, setRetryLanguage] = useState("auto");
-  const retryLanguageOptions = useMemo(
-    () => [
-      { value: "auto", label: t("settings.general.language.auto") },
-      ...LANGUAGES.map((language) => ({
-        value: language.code,
-        label: languageName(language.code, i18n.language),
-      })),
-    ],
-    [i18n.language, t],
-  );
-  const defaultRetryLanguage =
-    settings?.remote_transcription_language?.trim() || "auto";
+  const defaultRetryLanguage = remoteLanguage;
   const textRef = useRef<HTMLParagraphElement>(null);
 
   // Queued or being transcribed in the background.
@@ -540,7 +552,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           ) : (
             <IconButton
               onClick={() => {
-                if (!settings?.remote_transcription_enabled) {
+                if (!remoteTranscriptionEnabled) {
                   void retryTranscription(entry.id, null);
                   return;
                 }

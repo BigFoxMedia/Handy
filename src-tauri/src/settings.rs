@@ -1423,13 +1423,12 @@ fn apply_settings_migrations(
         .is_none()
     {
         let selected = settings.selected_language.trim();
+        let canonical = crate::managers::model::canonical_language_code(selected);
         settings.remote_transcription_language =
-            if selected.is_empty() || selected.eq_ignore_ascii_case("auto") {
+            if selected.is_empty() || canonical.eq_ignore_ascii_case("auto") {
                 "auto".to_string()
-            } else if selected == "zh-Hans" || selected == "zh-Hant" {
-                "zh".to_string()
             } else {
-                selected.to_string()
+                canonical.to_string()
             };
         updated = true;
     }

@@ -6,7 +6,7 @@
 //! uses. The final text is still produced by the full-recording batch request.
 
 use crate::managers::transcription::{finish_remote_text, remote_language_hint, StreamTextEvent};
-use crate::remote_stt::{transcribe_preview, RemoteTranscribeOptions};
+use crate::remote_stt::{transcribe_preview, RemoteTranscribeOptions, RemoteTranscription};
 use crate::settings::{AppSettings, TranscriptionProvider};
 use log::{debug, warn};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -298,7 +298,12 @@ fn run_preview_worker(
             match preview_transcribe(&provider, &api_key, &samples, &options) {
                 Ok(raw) => {
                     failures = 0;
-                    let text = finish_remote_text(raw, &settings, language_hint.clone(), None);
+                    let text = finish_remote_text(
+                        raw.text,
+                        &settings,
+                        language_hint.clone(),
+                        raw.language,
+                    );
                     if !text.is_empty() {
                         if !committed.is_empty() {
                             committed.push(' ');
@@ -326,7 +331,12 @@ fn run_preview_worker(
             match preview_transcribe(&provider, &api_key, &samples, &options) {
                 Ok(raw) => {
                     failures = 0;
-                    let tentative = finish_remote_text(raw, &settings, language_hint.clone(), None);
+                    let tentative = finish_remote_text(
+                        raw.text,
+                        &settings,
+                        language_hint.clone(),
+                        raw.language,
+                    );
                     emit_stream_text(&app, &session_atomic, session, &committed, &tentative);
                 }
                 Err(e) => {
@@ -354,7 +364,7 @@ fn preview_transcribe(
     api_key: &str,
     samples: &[f32],
     options: &RemoteTranscribeOptions,
-) -> Result<String, String> {
+) -> Result<RemoteTranscription, String> {
     tauri::async_runtime::block_on(transcribe_preview(provider, api_key, samples, options))
 }
 

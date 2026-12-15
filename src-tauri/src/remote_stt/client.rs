@@ -71,10 +71,8 @@ fn form_language(language: Option<&str>) -> Option<String> {
     if language.is_empty() || language.eq_ignore_ascii_case("auto") {
         return None;
     }
-    Some(match language {
-        "zh-Hans" | "zh-Hant" => "zh".to_string(),
-        other => other.to_string(),
-    })
+    let lower = language.to_ascii_lowercase();
+    Some(crate::managers::model::canonical_language_code(&lower).to_string())
 }
 
 fn sanitized_url_for_log(url: &str) -> &str {
@@ -187,10 +185,9 @@ pub async fn transcribe_preview(
     api_key: &str,
     audio: &[f32],
     options: &RemoteTranscribeOptions,
-) -> Result<String, String> {
+) -> Result<RemoteTranscription, String> {
     transcribe_once(provider, api_key, audio, options, PREVIEW_TIMEOUT)
         .await
-        .map(|result| result.text)
         .map_err(|error| error.message)
 }
 
@@ -277,7 +274,11 @@ async fn transcribe_once(
                 && !value.eq_ignore_ascii_case("unknown")
                 && !value.eq_ignore_ascii_case("auto")
         })
-        .map(str::to_string);
+        .map(|value| {
+            let lower = value.to_ascii_lowercase();
+            crate::managers::model::canonical_language_code(&lower).to_string()
+        })
+        .filter(|value| crate::catalog::offers_language(value));
 
     match response.json::<TranscriptionResponse>().await {
         Ok(parsed) => Ok(RemoteTranscription {
@@ -428,7 +429,7 @@ mod tests {
 
     #[tokio::test]
     async fn transcribe_ignores_auto_and_unknown_language_headers() {
-        for header in ["auto", "Unknown", "unknown"] {
+        for header in ["auto", "Unknown", "unknown", "zz"] {
             let mut server = mockito::Server::new_async().await;
             let m = server
                 .mock("POST", "/audio/transcriptions")
@@ -458,10 +459,10 @@ mod tests {
             .create_async()
             .await;
         let p = provider(&server.url());
-        let text = transcribe_preview(&p, "k", &[0.0; 1600], &opts(false))
+        let result = transcribe_preview(&p, "k", &[0.0; 1600], &opts(false))
             .await
             .unwrap();
-        assert_eq!(text, "live preview");
+        assert_eq!(result.text, "live preview");
         m.assert_async().await;
     }
 

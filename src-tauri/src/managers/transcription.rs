@@ -1303,8 +1303,8 @@ pub(crate) fn remote_language_hint(settings: &AppSettings) -> Option<String> {
 /// Finish text produced by a remote transcription. It runs the same output
 /// filters as the local path (Chinese script conversion, custom-word
 /// correction, filler removal, normalization) without a local model setup.
-/// `detected_language` is the server's reported language; it feeds the output
-/// evidence when the request was Auto.
+/// The server's reported language feeds the output evidence whenever present;
+/// otherwise the explicit hint is used.
 pub(crate) fn finish_remote_text(
     raw: String,
     settings: &AppSettings,
@@ -2113,6 +2113,15 @@ mod tests {
 
     fn languages(codes: &[&str]) -> Vec<String> {
         codes.iter().map(|code| (*code).to_string()).collect()
+    }
+
+    #[test]
+    fn remote_language_hint_normalizes_auto_and_whitespace() {
+        let mut settings = AppSettings::default();
+        settings.remote_transcription_language = " Auto ".to_string();
+        assert_eq!(remote_language_hint(&settings), None);
+        settings.remote_transcription_language = " en ".to_string();
+        assert_eq!(remote_language_hint(&settings), Some("en".to_string()));
     }
 
     #[test]
