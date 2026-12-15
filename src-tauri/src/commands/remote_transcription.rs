@@ -60,11 +60,14 @@ pub fn change_remote_transcription_language_setting(
 ) -> Result<(), String> {
     let mut settings = get_settings(&app);
     let language = language.trim();
-    settings.remote_transcription_language = if language.is_empty() {
-        "auto".to_string()
-    } else {
-        language.to_string()
-    };
+    let lower = language.to_ascii_lowercase();
+    let canonical = crate::managers::model::canonical_language_code(&lower);
+    settings.remote_transcription_language =
+        if canonical.is_empty() || canonical.eq_ignore_ascii_case("auto") {
+            "auto".to_string()
+        } else {
+            canonical.to_string()
+        };
     write_settings(&app, settings);
     Ok(())
 }
