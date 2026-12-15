@@ -97,6 +97,10 @@ const selectStyles: StylesConfig<SelectOption, false> = {
     border: "1px solid var(--color-line)",
     boxShadow: "0 10px 30px rgba(15, 15, 15, 0.2)",
   }),
+  menuPortal: (base) => ({
+    ...base,
+    zIndex: 100,
+  }),
   option: (base, state) => ({
     ...base,
     backgroundColor: state.isSelected
@@ -155,6 +159,8 @@ export const Select: React.FC<SelectProps> = React.memo(
       onBlur,
       isClearable,
       styles: selectStyles,
+      menuPortalTarget:
+        typeof document === "undefined" ? undefined : document.body,
     };
 
     if (isCreatable) {
