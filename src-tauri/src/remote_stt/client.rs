@@ -31,6 +31,13 @@ struct TranscriptionResponse {
     text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteTranscription {
+    pub text: String,
+    /// The server's detected/forced language when it reports one.
+    pub language: Option<String>,
+}
+
 fn build_headers(api_key: &str) -> Result<HeaderMap, String> {
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static("Handy/1.0"));
@@ -55,6 +62,19 @@ fn build_client(api_key: &str, timeout: Duration) -> Result<reqwest::Client, Str
 
 fn base(provider: &TranscriptionProvider) -> &str {
     provider.base_url.trim_end_matches('/')
+}
+
+/// The value to send as the `language` form field. `None`, empty and `auto`
+/// are omitted so the server detects.
+fn form_language(language: Option<&str>) -> Option<String> {
+    let language = language?;
+    if language.is_empty() || language == "auto" {
+        return None;
+    }
+    Some(match language {
+        "zh-Hans" | "zh-Hant" => "zh".to_string(),
+        other => other.to_string(),
+    })
 }
 
 fn sanitized_url_for_log(url: &str) -> &str {
@@ -138,11 +158,11 @@ pub async fn transcribe(
     api_key: &str,
     audio: &[f32],
     options: &RemoteTranscribeOptions,
-) -> Result<String, String> {
+) -> Result<RemoteTranscription, String> {
     let mut last_message = String::new();
     for attempt in 1..=TRANSCRIBE_MAX_ATTEMPTS {
         match transcribe_once(provider, api_key, audio, options, TRANSCRIBE_TIMEOUT).await {
-            Ok(text) => return Ok(text),
+            Ok(result) => return Ok(result),
             Err(error) => {
                 last_message = error.message;
                 if !error.retryable || attempt == TRANSCRIBE_MAX_ATTEMPTS {
@@ -169,6 +189,7 @@ pub async fn transcribe_preview(
 ) -> Result<String, String> {
     transcribe_once(provider, api_key, audio, options, PREVIEW_TIMEOUT)
         .await
+        .map(|result| result.text)
         .map_err(|error| error.message)
 }
 
@@ -178,7 +199,7 @@ async fn transcribe_once(
     audio: &[f32],
     options: &RemoteTranscribeOptions,
     timeout: Duration,
-) -> Result<String, AttemptError> {
+) -> Result<RemoteTranscription, AttemptError> {
     if provider.base_url.trim().is_empty() {
         return Err(AttemptError::permanent("Provider base URL is empty"));
     }
@@ -206,14 +227,8 @@ async fn transcribe_once(
         .text("response_format", "json")
         .part("file", file_part);
 
-    if let Some(lang) = &options.language {
-        if !lang.is_empty() && lang != "auto" {
-            let normalized = match lang.as_str() {
-                "zh-Hans" | "zh-Hant" => "zh".to_string(),
-                other => other.to_string(),
-            };
-            form = form.text("language", normalized);
-        }
+    if let Some(language) = form_language(options.language.as_deref()) {
+        form = form.text("language", language);
     }
 
     if !options.custom_words.is_empty() {
@@ -248,8 +263,22 @@ async fn transcribe_once(
         });
     }
 
+    // The voice-cpu service reports the detected or forced language in this
+    // header. A third-party server may omit it; then the caller keeps its
+    // requested-language decision.
+    let language = response
+        .headers()
+        .get("x-stt-language")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "unknown")
+        .map(str::to_string);
+
     match response.json::<TranscriptionResponse>().await {
-        Ok(parsed) => Ok(parsed.text),
+        Ok(parsed) => Ok(RemoteTranscription {
+            text: parsed.text,
+            language,
+        }),
         Err(e) => {
             let message = format!("Failed to parse remote STT response: {e}");
             if retryable_request_error(&e) {
@@ -364,10 +393,31 @@ mod tests {
             .await;
         let p = provider(&server.url());
         let audio = vec![0.1f32; 1600]; // 100ms of silence-ish
-        let text = transcribe(&p, "test-key", &audio, &opts(false))
+        let result = transcribe(&p, "test-key", &audio, &opts(false))
             .await
             .unwrap();
-        assert_eq!(text, "hello world");
+        assert_eq!(result.text, "hello world");
+        assert_eq!(result.language, None);
+        m.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn transcribe_reads_language_header() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/audio/transcriptions")
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_header("x-stt-language", "en")
+            .with_body(r#"{"text":"hello world"}"#)
+            .create_async()
+            .await;
+        let p = provider(&server.url());
+        let result = transcribe(&p, "k", &[0.0; 1600], &opts(false))
+            .await
+            .unwrap();
+        assert_eq!(result.text, "hello world");
+        assert_eq!(result.language.as_deref(), Some("en"));
         m.assert_async().await;
     }
 
@@ -399,8 +449,8 @@ mod tests {
             .create_async()
             .await;
         let p = provider(&server.url());
-        let text = transcribe(&p, "k", &[0.0; 16], &opts(true)).await.unwrap();
-        assert_eq!(text, "translated");
+        let result = transcribe(&p, "k", &[0.0; 16], &opts(true)).await.unwrap();
+        assert_eq!(result.text, "translated");
     }
 
     #[tokio::test]
@@ -439,6 +489,20 @@ mod tests {
         let mut o = opts(false);
         o.model = String::new();
         assert!(transcribe(&p, "k", &[0.0; 16], &o).await.is_err());
+    }
+
+    #[test]
+    fn form_language_omits_auto_and_empty() {
+        assert_eq!(form_language(None), None);
+        assert_eq!(form_language(Some("")), None);
+        assert_eq!(form_language(Some("auto")), None);
+    }
+
+    #[test]
+    fn form_language_normalizes_script_tags() {
+        assert_eq!(form_language(Some("en")), Some("en".to_string()));
+        assert_eq!(form_language(Some("he")), Some("he".to_string()));
+        assert_eq!(form_language(Some("zh-Hans")), Some("zh".to_string()));
     }
 
     #[test]

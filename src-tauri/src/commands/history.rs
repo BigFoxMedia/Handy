@@ -62,9 +62,10 @@ pub async fn delete_history_entry(
 }
 
 /// Queues the entry to be transcribed again with the current model. An
-/// explicit `language` overrides the app setting for this retry only; `None`
-/// keeps the current setting (Auto lets the server detect). Its progress and
-/// outcome arrive as `TranscriptionJob` events.
+/// explicit `language` overrides the app setting for this retry only; the UI
+/// sends `"auto"` to force server detection, or a code to force that language.
+/// `None` keeps the current setting and is used internally for file jobs. Its
+/// progress and outcome arrive as `TranscriptionJob` events.
 #[tauri::command]
 #[specta::specta]
 pub fn retry_history_entry_transcription(
