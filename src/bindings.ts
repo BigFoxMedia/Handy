@@ -995,11 +995,13 @@ async deleteHistoryEntry(id: number) : Promise<Result<null, string>> {
 }
 },
 /**
- * Queues the entry to be transcribed again with the current model. Its
- * progress and outcome arrive as `TranscriptionJob` events.
+ * Queues the entry to be transcribed again with the current model. An
+ * explicit `language` overrides the app setting for this retry only; `null`
+ * keeps the current setting (Auto lets the server detect). Its progress and
+ * outcome arrive as `TranscriptionJob` events.
  */
-async retryHistoryEntryTranscription(id: number) : Promise<void> {
-    await TAURI_INVOKE("retry_history_entry_transcription", { id });
+async retryHistoryEntryTranscription(id: number, language: string | null) : Promise<void> {
+    await TAURI_INVOKE("retry_history_entry_transcription", { id, language });
 },
 /**
  * Stops the entry's background transcription: a queued one is dropped, a

@@ -58,11 +58,16 @@ struct Running {
     cancelled: Arc<AtomicBool>,
 }
 
+struct RetryJob {
+    entry_id: i64,
+    language: Option<String>,
+}
+
 #[derive(Default)]
 struct Jobs {
-    /// Entry ids waiting to be transcribed again. They go before files:
+    /// Entries waiting to be transcribed again. They go before files:
     /// someone is waiting on them.
-    retries: VecDeque<i64>,
+    retries: VecDeque<RetryJob>,
     /// Entry ids of files waiting to be transcribed.
     files: VecDeque<i64>,
     running: Option<Running>,
@@ -73,7 +78,7 @@ impl Jobs {
         self.running
             .as_ref()
             .is_some_and(|r| r.entry_id == entry_id)
-            || self.retries.contains(&entry_id)
+            || self.retries.iter().any(|r| r.entry_id == entry_id)
             || self.files.contains(&entry_id)
     }
 
@@ -84,7 +89,7 @@ impl Jobs {
     /// Drops the entry from the queues; whether it was in one.
     fn unqueue(&mut self, entry_id: i64) -> bool {
         let before = self.retries.len() + self.files.len();
-        self.retries.retain(|&id| id != entry_id);
+        self.retries.retain(|r| r.entry_id != entry_id);
         self.files.retain(|&id| id != entry_id);
         self.retries.len() + self.files.len() != before
     }
@@ -159,26 +164,27 @@ impl TranscriptionJobManager {
             }
         };
         info!("Queued file transcription for history entry {}", entry.id);
-        self.queue(entry.id, false);
+        self.queue(entry.id, false, None);
         Ok(entry)
     }
 
     /// Queues the entry to be transcribed again from its recording, ahead
-    /// of any file.
-    pub fn retry(&self, entry_id: i64) {
-        self.queue(entry_id, true);
+    /// of any file. `language` overrides the current setting for this job
+    /// only; `None` uses the app's selected language.
+    pub fn retry(&self, entry_id: i64, language: Option<String>) {
+        self.queue(entry_id, true, language);
     }
 
     /// Queues the entry to be transcribed from its recording, unless it
     /// already is.
-    fn queue(&self, entry_id: i64, retry: bool) {
+    fn queue(&self, entry_id: i64, retry: bool, language: Option<String>) {
         {
             let mut jobs = self.lock();
             if jobs.has(entry_id) {
                 return;
             }
             if retry {
-                jobs.retries.push_back(entry_id);
+                jobs.retries.push_back(RetryJob { entry_id, language });
             } else {
                 jobs.files.push_back(entry_id);
             }
@@ -229,13 +235,14 @@ impl TranscriptionJobManager {
 
     fn run_jobs(&self) {
         loop {
-            let (entry_id, cancelled) = {
+            let (entry_id, language, cancelled) = {
                 let mut jobs = self.lock();
-                let entry_id = loop {
-                    if let Some(entry_id) =
-                        jobs.retries.pop_front().or_else(|| jobs.files.pop_front())
-                    {
-                        break entry_id;
+                let (entry_id, language) = loop {
+                    if let Some(retry) = jobs.retries.pop_front() {
+                        break (retry.entry_id, retry.language);
+                    }
+                    if let Some(entry_id) = jobs.files.pop_front() {
+                        break (entry_id, None);
                     }
                     jobs = self
                         .wake
@@ -247,14 +254,16 @@ impl TranscriptionJobManager {
                     entry_id,
                     cancelled: Arc::clone(&cancelled),
                 });
-                (entry_id, cancelled)
+                (entry_id, language, cancelled)
             };
             self.emit(entry_id, TranscriptionJobStatus::Running { percent: 0 });
 
             // A panic fails only this job; the rest of the loop still has to
             // run, or the model would stay held and the queue stuck.
-            let result = catch_unwind(AssertUnwindSafe(|| self.run_job(entry_id, &cancelled)))
-                .unwrap_or_else(|payload| Err(crashed(payload.as_ref())));
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                self.run_job(entry_id, language.clone(), &cancelled)
+            }))
+            .unwrap_or_else(|payload| Err(crashed(payload.as_ref())));
 
             let idle = {
                 let mut jobs = self.lock();
@@ -301,7 +310,12 @@ impl TranscriptionJobManager {
         }
     }
 
-    fn run_job(&self, entry_id: i64, cancelled: &AtomicBool) -> Result<JobEnd> {
+    fn run_job(
+        &self,
+        entry_id: i64,
+        language: Option<String>,
+        cancelled: &AtomicBool,
+    ) -> Result<JobEnd> {
         let hm = Arc::clone(&self.app.state::<Arc<HistoryManager>>());
         let tm = Arc::clone(&self.app.state::<Arc<TranscriptionManager>>());
         let entry = tauri::async_runtime::block_on(hm.get_entry_by_id(entry_id))?
@@ -312,7 +326,10 @@ impl TranscriptionJobManager {
             return Err(anyhow!("Recording has no audio samples"));
         }
 
-        let settings = get_settings(&self.app);
+        let mut settings = get_settings(&self.app);
+        if let Some(language) = language {
+            settings.selected_language = language;
+        }
         let control = Control {
             manager: self,
             entry_id: entry.id,

@@ -4,7 +4,9 @@ import { RefreshCcw } from "lucide-react";
 import { SettingContainer, SettingsGroup, ToggleSwitch } from "@/components/ui";
 import { Button } from "../../ui/Button";
 import { ResetButton } from "../../ui/ResetButton";
+import { Select } from "../../ui/Select";
 import { useSettings } from "../../../hooks/useSettings";
+import { LANGUAGES, languageName } from "../../../lib/constants/languages";
 import { ProviderSelect } from "../PostProcessingSettingsApi/ProviderSelect";
 import { BaseUrlField } from "../PostProcessingSettingsApi/BaseUrlField";
 import { ApiKeyField } from "../PostProcessingSettingsApi/ApiKeyField";
@@ -13,7 +15,7 @@ import { RemoteTranscriptionEnableToggle } from "./EnableToggle";
 import type { ModelOption } from "../PostProcessingSettingsApi/types";
 
 export const RemoteTranscriptionSettings: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     settings,
     isUpdating,
@@ -42,6 +44,17 @@ export const RemoteTranscriptionSettings: React.FC = () => {
   const healthEndpoint = provider?.health_endpoint ?? "";
   const apiKey = settings?.remote_transcription_api_keys?.[providerId] ?? "";
   const model = settings?.remote_transcription_models?.[providerId] ?? "";
+  const selectedLanguage = settings?.selected_language ?? "auto";
+  const languageOptions = useMemo(
+    () => [
+      { value: "auto", label: t("settings.general.language.auto") },
+      ...LANGUAGES.map((language) => ({
+        value: language.code,
+        label: languageName(language.code, i18n.language),
+      })),
+    ],
+    [i18n.language, t],
+  );
 
   useEffect(() => {
     setTestStatus(null);
@@ -83,6 +96,7 @@ export const RemoteTranscriptionSettings: React.FC = () => {
   const isHealthEndpointUpdating = isUpdating(
     `remote_transcription_health_endpoint:${providerId}`,
   );
+  const isLanguageUpdating = isUpdating("selected_language");
 
   const allowBaseUrlEdit = provider?.allow_base_url_edit ?? false;
 
@@ -105,6 +119,27 @@ export const RemoteTranscriptionSettings: React.FC = () => {
 
         {enabled && (
           <>
+            <SettingContainer
+              title={t("settings.general.language.title")}
+              description={t("settings.general.language.description")}
+              descriptionMode="tooltip"
+              layout="horizontal"
+              grouped={true}
+            >
+              <div className="flex items-center gap-2">
+                <Select
+                  value={selectedLanguage}
+                  options={languageOptions}
+                  onChange={(value) => {
+                    if (value) updateSetting("selected_language", value);
+                  }}
+                  disabled={isLanguageUpdating}
+                  isClearable={false}
+                  className="min-w-[220px]"
+                />
+              </div>
+            </SettingContainer>
+
             <ToggleSwitch
               checked={streamingEnabled}
               onChange={(next) =>
