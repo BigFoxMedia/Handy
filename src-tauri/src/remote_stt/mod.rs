@@ -15,7 +15,8 @@ pub use health::{HealthSnapshot, RemoteHealthMonitor};
 pub use preview::{RemotePreviewManager, RemotePreviewRouter};
 
 /// Resolve the configured provider and transcribe `audio` remotely.
-/// Returns the raw text or the error that sends the caller to local fallback.
+/// Returns the transcription plus the server language when present, or the
+/// error that sends the caller to local fallback.
 pub async fn transcribe_with_settings(
     app: &AppHandle,
     settings: &AppSettings,
@@ -61,7 +62,7 @@ pub async fn transcribe_with_settings(
 
     let options = RemoteTranscribeOptions {
         model,
-        language: Some(settings.selected_language.clone()),
+        language: Some(settings.remote_transcription_language.clone()),
         custom_words: settings.custom_words.clone(),
         translate_to_english: settings.translate_to_english,
     };

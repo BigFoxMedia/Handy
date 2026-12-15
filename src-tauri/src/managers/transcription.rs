@@ -1086,8 +1086,16 @@ impl TranscriptionManager {
     /// `audio` runs with: the loaded model, the settings, and the language
     /// resolved for it.
     fn batch_context(&self, audio: &[f32]) -> Result<BatchContext> {
+        self.wait_for_model_load();
         let settings = get_settings(&self.app_handle);
         self.batch_context_with_settings(audio, settings)
+    }
+
+    fn wait_for_model_load(&self) {
+        let mut is_loading = self.is_loading.lock().unwrap();
+        while *is_loading {
+            is_loading = self.loading_condvar.wait(is_loading).unwrap();
+        }
     }
 
     /// As `batch_context`, but with caller-supplied settings. Background retry
@@ -1098,12 +1106,7 @@ impl TranscriptionManager {
         audio: &[f32],
         settings: AppSettings,
     ) -> Result<BatchContext> {
-        {
-            let mut is_loading = self.is_loading.lock().unwrap();
-            while *is_loading {
-                is_loading = self.loading_condvar.wait(is_loading).unwrap();
-            }
-        }
+        self.wait_for_model_load();
         let Some(info) = self.engine.loaded() else {
             return Err(anyhow::anyhow!("Model is not loaded for transcription."));
         };
@@ -1330,7 +1333,7 @@ pub(crate) fn remote_language_decision(settings: &AppSettings) -> LanguageDecisi
         };
     }
 
-    let language = settings.selected_language.trim();
+    let language = settings.remote_transcription_language.trim();
     if language.is_empty() || language == "auto" {
         LanguageDecision {
             language: None,
@@ -1355,8 +1358,12 @@ pub(crate) fn remote_language_decision_with_detected(
         return remote_language_decision(settings);
     }
     match detected {
-        Some(language) => {
-            let requested = settings.selected_language.trim();
+        Some(language)
+            if !language.is_empty()
+                && !language.eq_ignore_ascii_case("auto")
+                && !language.eq_ignore_ascii_case("unknown") =>
+        {
+            let requested = settings.remote_transcription_language.trim();
             LanguageDecision {
                 language: Some(language),
                 source: if requested.is_empty() || requested == "auto" {
@@ -1366,7 +1373,7 @@ pub(crate) fn remote_language_decision_with_detected(
                 },
             }
         }
-        None => remote_language_decision(settings),
+        _ => remote_language_decision(settings),
     }
 }
 
@@ -2097,6 +2104,20 @@ mod tests {
 
     fn languages(codes: &[&str]) -> Vec<String> {
         codes.iter().map(|code| (*code).to_string()).collect()
+    }
+
+    #[test]
+    fn remote_language_decision_uses_the_remote_setting() {
+        let mut settings = AppSettings::default();
+        settings.remote_transcription_language = "auto".to_string();
+        let detected = remote_language_decision_with_detected(&settings, Some("en".to_string()));
+        assert_eq!(detected.language.as_deref(), Some("en"));
+        assert_eq!(detected.source, LanguageSource::Model);
+
+        settings.remote_transcription_language = "he".to_string();
+        let forced = remote_language_decision_with_detected(&settings, Some("he".to_string()));
+        assert_eq!(forced.language.as_deref(), Some("he"));
+        assert_eq!(forced.source, LanguageSource::Selected);
     }
 
     #[test]

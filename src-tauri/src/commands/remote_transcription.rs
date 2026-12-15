@@ -54,6 +54,18 @@ pub fn change_remote_transcription_streaming_enabled_setting(
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_remote_transcription_language_setting(
+    app: AppHandle,
+    language: String,
+) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    settings.remote_transcription_language = language;
+    write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn set_remote_transcription_provider(
     app: AppHandle,
     provider_id: String,

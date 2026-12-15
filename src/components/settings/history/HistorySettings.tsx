@@ -421,10 +421,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     ],
     [i18n.language, t],
   );
-  const defaultRetryLanguage =
-    entry.language_source === "selected" && entry.language
-      ? entry.language
-      : (settings?.selected_language ?? "auto");
+  const defaultRetryLanguage = settings?.remote_transcription_language ?? "auto";
   const textRef = useRef<HTMLParagraphElement>(null);
 
   // Queued or being transcribed in the background.
@@ -542,6 +539,10 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           ) : (
             <IconButton
               onClick={() => {
+                if (!settings?.remote_transcription_enabled) {
+                  void retryTranscription(entry.id, null);
+                  return;
+                }
                 setRetryLanguage(defaultRetryLanguage);
                 setRetryDialogOpen(true);
               }}

@@ -24,7 +24,7 @@ Settings → Remote STT:
 - **Model** — the server's model name. The refresh button fetches `/models`
   from the endpoint.
 - **Language** — Auto (default) lets the server detect the language. Picking a
-  language sends that code as the `language` field. The value is shared with the
+  language sends that code as the `language` field. This is separate from the
   local model's language setting.
 - **Test connection** — probes the health path.
 
@@ -34,13 +34,13 @@ hardcoded.
 
 ## Retry with a language
 
-Each History entry's retry button opens a small dialog. The dialog defaults to
-the current selected transcription language (or the language explicitly selected
-when the entry was recorded). Choosing Auto sends `auto`, so the client omits
-the `language` field and lets the server detect; choosing a language sends it
-for that retry only. The background job overrides the app setting for that one
-run. If the server reports its language in the `X-STT-Language` header, History
-records that; otherwise it records the request intent.
+Each History entry's retry button opens a small dialog when Remote STT is on.
+The dialog defaults to the current Remote STT language setting. Choosing Auto
+sends `auto`, so the client omits the `language` field and lets the server
+detect; choosing a language sends it for that retry only. The background job
+overrides the remote language for that one run. If the server reports its
+language in the `X-STT-Language` header, History records that; for a translation
+request it records `en`.
 
 ## Request contract
 

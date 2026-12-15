@@ -44,7 +44,7 @@ export const RemoteTranscriptionSettings: React.FC = () => {
   const healthEndpoint = provider?.health_endpoint ?? "";
   const apiKey = settings?.remote_transcription_api_keys?.[providerId] ?? "";
   const model = settings?.remote_transcription_models?.[providerId] ?? "";
-  const selectedLanguage = settings?.selected_language ?? "auto";
+  const selectedLanguage = settings?.remote_transcription_language ?? "auto";
   const languageOptions = useMemo(
     () => [
       { value: "auto", label: t("settings.general.language.auto") },
@@ -96,7 +96,7 @@ export const RemoteTranscriptionSettings: React.FC = () => {
   const isHealthEndpointUpdating = isUpdating(
     `remote_transcription_health_endpoint:${providerId}`,
   );
-  const isLanguageUpdating = isUpdating("selected_language");
+  const isLanguageUpdating = isUpdating("remote_transcription_language");
 
   const allowBaseUrlEdit = provider?.allow_base_url_edit ?? false;
 
@@ -131,7 +131,9 @@ export const RemoteTranscriptionSettings: React.FC = () => {
                   value={selectedLanguage}
                   options={languageOptions}
                   onChange={(value) => {
-                    if (value) updateSetting("selected_language", value);
+                    if (value) {
+                      updateSetting("remote_transcription_language", value);
+                    }
                   }}
                   disabled={isLanguageUpdating}
                   isClearable={false}
