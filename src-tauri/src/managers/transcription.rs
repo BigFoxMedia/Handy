@@ -1290,16 +1290,31 @@ fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
     )
 }
 
+/// The explicit remote language to send, normalized to None for auto.
+pub(crate) fn remote_language_hint(settings: &AppSettings) -> Option<String> {
+    let language = settings.remote_transcription_language.trim();
+    if language.is_empty() || language.eq_ignore_ascii_case("auto") {
+        None
+    } else {
+        Some(language.to_string())
+    }
+}
+
 /// Finish text produced by a remote transcription. It runs the same output
 /// filters as the local path (Chinese script conversion, custom-word
 /// correction, filler removal, normalization) without a local model setup.
+/// The server's reported language feeds the output evidence whenever present;
+/// otherwise the explicit hint is used.
 pub(crate) fn finish_remote_text(
     raw: String,
     settings: &AppSettings,
     language_hint: Option<String>,
+    detected_language: Option<String>,
 ) -> String {
     let output_language = if settings.translate_to_english {
         OutputLanguageEvidence::TranslatedToEnglish
+    } else if let Some(language) = detected_language {
+        OutputLanguageEvidence::ModelDetected(language)
     } else if let Some(language) = language_hint {
         OutputLanguageEvidence::UserSelected(language)
     } else {
@@ -1319,8 +1334,8 @@ pub(crate) fn remote_language_decision(settings: &AppSettings) -> LanguageDecisi
         };
     }
 
-    let language = settings.selected_language.trim();
-    if language.is_empty() || language == "auto" {
+    let language = settings.remote_transcription_language.trim();
+    if language.is_empty() || language.eq_ignore_ascii_case("auto") {
         LanguageDecision {
             language: None,
             source: LanguageSource::Model,
@@ -1330,6 +1345,44 @@ pub(crate) fn remote_language_decision(settings: &AppSettings) -> LanguageDecisi
             language: Some(language.to_string()),
             source: LanguageSource::Selected,
         }
+    }
+}
+
+/// The decision to record when the remote server reports a language. The
+/// source is Selected when the client forced a code, Model when it let the
+/// server detect. Without a server language, fall back to the request intent.
+pub(crate) fn remote_language_decision_with_detected(
+    settings: &AppSettings,
+    detected: Option<String>,
+) -> LanguageDecision {
+    if settings.translate_to_english {
+        return remote_language_decision(settings);
+    }
+    match detected {
+        Some(language)
+            if !language.is_empty()
+                && !language.eq_ignore_ascii_case("auto")
+                && !language.eq_ignore_ascii_case("unknown") =>
+        {
+            let requested = settings.remote_transcription_language.trim();
+            let requested_norm = match requested {
+                "zh-Hans" | "zh-Hant" => "zh",
+                other => other,
+            };
+            let requested_auto =
+                requested_norm.is_empty() || requested_norm.eq_ignore_ascii_case("auto");
+            let source =
+                if requested_auto || !requested_norm.eq_ignore_ascii_case(language.as_str()) {
+                    LanguageSource::Model
+                } else {
+                    LanguageSource::Selected
+                };
+            LanguageDecision {
+                language: Some(language),
+                source,
+            }
+        }
+        _ => remote_language_decision(settings),
     }
 }
 
@@ -2060,6 +2113,42 @@ mod tests {
 
     fn languages(codes: &[&str]) -> Vec<String> {
         codes.iter().map(|code| (*code).to_string()).collect()
+    }
+
+    #[test]
+    fn remote_language_hint_normalizes_auto_and_whitespace() {
+        let mut settings = AppSettings::default();
+        settings.remote_transcription_language = " Auto ".to_string();
+        assert_eq!(remote_language_hint(&settings), None);
+        settings.remote_transcription_language = " en ".to_string();
+        assert_eq!(remote_language_hint(&settings), Some("en".to_string()));
+    }
+
+    #[test]
+    fn remote_language_decision_uses_the_remote_setting() {
+        let mut settings = AppSettings::default();
+        settings.remote_transcription_language = "auto".to_string();
+        let detected = remote_language_decision_with_detected(&settings, Some("en".to_string()));
+        assert_eq!(detected.language.as_deref(), Some("en"));
+        assert_eq!(detected.source, LanguageSource::Model);
+
+        settings.remote_transcription_language = "he".to_string();
+        let forced = remote_language_decision_with_detected(&settings, Some("he".to_string()));
+        assert_eq!(forced.language.as_deref(), Some("he"));
+        assert_eq!(forced.source, LanguageSource::Selected);
+
+        let mismatch = remote_language_decision_with_detected(&settings, Some("en".to_string()));
+        assert_eq!(mismatch.language.as_deref(), Some("en"));
+        assert_eq!(mismatch.source, LanguageSource::Model);
+
+        settings.remote_transcription_language = "Auto".to_string();
+        let case_auto = remote_language_decision_with_detected(&settings, Some("en".to_string()));
+        assert_eq!(case_auto.source, LanguageSource::Model);
+
+        settings.remote_transcription_language = "zh-Hant".to_string();
+        let script_tag = remote_language_decision_with_detected(&settings, Some("zh".to_string()));
+        assert_eq!(script_tag.language.as_deref(), Some("zh"));
+        assert_eq!(script_tag.source, LanguageSource::Selected);
     }
 
     #[test]

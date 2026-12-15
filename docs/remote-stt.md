@@ -23,11 +23,26 @@ Settings → Remote STT:
 - **API key** — optional. Empty means no `Authorization` header.
 - **Model** — the server's model name. The refresh button fetches `/models`
   from the endpoint.
+- **Language** — Auto (default) lets the server detect the language. Picking a
+  language sends that code as the `language` field. This is separate from the
+  local model's language setting and applies to both final and live-preview
+  remote requests.
 - **Test connection** — probes the health path.
 
 The default Custom and LocalAI providers are intentionally empty: the user
 fills in the base URL and model for their own server. No endpoint address is
 hardcoded.
+
+## Retry with a language
+
+Each History entry's retry button opens a small dialog when Remote STT is on.
+The dialog defaults to the current Remote STT language setting. Choosing Auto
+stores `auto`; the client omits the `language` field and lets the server
+detect. Choosing a language sends it for that retry only. The background job
+overrides the remote language for that one run; if remote fails and Handy falls
+back to a local model, that fallback keeps the local language setting. If the
+server reports its language in the `X-STT-Language` header, History records
+that; for a translation request it records `en`.
 
 ## Request contract
 
@@ -105,7 +120,7 @@ Linux (amd64 `.deb`) from the dev container:
   --config src-tauri/tauri.fork.conf.json
 ```
 
-The fork version is 0.10.4 (upstream base v0.10.3). Release installers and the updater manifest are
+The fork version is 0.10.5 (upstream base v0.10.3). Release installers and the updater manifest are
 produced by `.github/workflows/fork-release.yml`; it uses
 `tauri.fork-release.conf.json` to sign updater artifacts. Checksums are recorded
 with the release.
@@ -128,5 +143,5 @@ sha256 692a9add44e7a3a6d99213e5cb859d2573af9bd1c3040bfbf4b6edf5a4ff123a
 ```
 
 Because the 0.10.1 Windows installers were unsigned, SmartScreen may warn on
-first launch. The 0.10.4 fork release still uses a no-op Windows signing command
+first launch. The 0.10.5 fork release still uses a no-op Windows signing command
 but signs the updater payloads separately.

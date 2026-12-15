@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,10 @@ import {
 import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { Select } from "../../ui/Select";
+import { useSettings } from "../../../hooks/useSettings";
+import { LANGUAGES, languageName } from "../../../lib/constants/languages";
 import { copyToClipboard } from "./clipboard";
 import {
   pickAndTranscribeFiles,
@@ -125,9 +130,20 @@ const HeaderButton: React.FC<HeaderButtonProps> = ({
 );
 
 export const HistorySettings: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const osType = useOsType();
+  const { settings } = useSettings();
   const jobs = useTranscriptionJobsStore((state) => state.jobs);
+  const retryLanguageOptions = useMemo(
+    () => [
+      { value: "auto", label: t("settings.general.language.auto") },
+      ...LANGUAGES.map((language) => ({
+        value: language.code,
+        label: languageName(language.code, i18n.language),
+      })),
+    ],
+    [i18n.language, t],
+  );
   const reads = useFileReadsStore((state) => state.reads);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -336,6 +352,13 @@ export const HistorySettings: React.FC = () => {
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
                 cancelTranscription={commands.cancelHistoryEntryTranscription}
+                remoteTranscriptionEnabled={
+                  settings?.remote_transcription_enabled ?? false
+                }
+                remoteLanguage={
+                  settings?.remote_transcription_language?.trim() || "auto"
+                }
+                retryLanguageOptions={retryLanguageOptions}
               />
             ))}
           </div>
@@ -383,8 +406,11 @@ interface HistoryEntryProps {
   onCopyText: () => Promise<boolean>;
   getAudioUrl: (fileName: string) => Promise<string | null>;
   deleteAudio: (id: number) => Promise<void>;
-  retryTranscription: (id: number) => Promise<void>;
+  retryTranscription: (id: number, language: string | null) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
+  remoteTranscriptionEnabled: boolean;
+  remoteLanguage: string;
+  retryLanguageOptions: { value: string; label: string }[];
 }
 
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
@@ -396,6 +422,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   deleteAudio,
   retryTranscription,
   cancelTranscription,
+  remoteTranscriptionEnabled,
+  remoteLanguage,
+  retryLanguageOptions,
 }) => {
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
@@ -403,6 +432,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [cancelling, setCancelling] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  const [retryDialogOpen, setRetryDialogOpen] = useState(false);
+  const [retryLanguage, setRetryLanguage] = useState("auto");
+  const defaultRetryLanguage = remoteLanguage;
   const textRef = useRef<HTMLParagraphElement>(null);
 
   // Queued or being transcribed in the background.
@@ -519,7 +551,14 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             </IconButton>
           ) : (
             <IconButton
-              onClick={() => retryTranscription(entry.id)}
+              onClick={() => {
+                if (!remoteTranscriptionEnabled) {
+                  void retryTranscription(entry.id, null);
+                  return;
+                }
+                setRetryLanguage(defaultRetryLanguage);
+                setRetryDialogOpen(true);
+              }}
               title={t("settings.history.retranscribe")}
             >
               <RotateCcw width={16} height={16} />
@@ -581,6 +620,39 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       </div>
 
       <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+
+      <Dialog
+        open={retryDialogOpen}
+        onOpenChange={setRetryDialogOpen}
+        title={t("settings.history.retranscribe")}
+        description={t("settings.general.language.description")}
+        closeLabel={t("common.close")}
+        footer={
+          <Button
+            onClick={() => {
+              setRetryDialogOpen(false);
+              void retryTranscription(entry.id, retryLanguage);
+            }}
+            variant="primary"
+            size="md"
+          >
+            {t("settings.history.retranscribe")}
+          </Button>
+        }
+      >
+        <div className="space-y-2">
+          <label className="text-sm font-medium">
+            {t("settings.general.language.title")}
+          </label>
+          <Select
+            value={retryLanguage}
+            options={retryLanguageOptions}
+            onChange={(value) => setRetryLanguage(value ?? "auto")}
+            isClearable={false}
+            className="w-full"
+          />
+        </div>
+      </Dialog>
     </div>
   );
 };

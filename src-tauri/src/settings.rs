@@ -514,6 +514,8 @@ pub struct AppSettings {
     pub remote_transcription_enabled: bool,
     #[serde(default)]
     pub remote_transcription_streaming_enabled: bool,
+    #[serde(default = "default_remote_transcription_language")]
+    pub remote_transcription_language: String,
     #[serde(default = "default_remote_transcription_provider_id")]
     pub remote_transcription_provider_id: String,
     #[serde(default = "default_remote_transcription_providers")]
@@ -912,6 +914,10 @@ fn default_typing_tool() -> TypingTool {
     TypingTool::Auto
 }
 
+fn default_remote_transcription_language() -> String {
+    "auto".to_string()
+}
+
 fn default_remote_transcription_provider_id() -> String {
     "custom".to_string()
 }
@@ -1197,6 +1203,7 @@ pub fn get_default_settings() -> AppSettings {
         post_process_selected_prompt_id: None,
         remote_transcription_enabled: false,
         remote_transcription_streaming_enabled: false,
+        remote_transcription_language: default_remote_transcription_language(),
         remote_transcription_provider_id: default_remote_transcription_provider_id(),
         remote_transcription_providers: default_remote_transcription_providers(),
         remote_transcription_api_keys: default_remote_transcription_api_keys(),
@@ -1405,6 +1412,24 @@ fn apply_settings_migrations(
     // migration's explicit first-run-vs-upgrade decision.
     if settings_value.get("whats_new_last_seen_version").is_none() {
         settings.whats_new_last_seen_version = String::new();
+        updated = true;
+    }
+
+    // One-time remote language migration. Before this key existed, remote
+    // final requests used selected_language. Carry the old explicit choice
+    // into the new remote setting; auto stays auto.
+    if settings_value
+        .get("remote_transcription_language")
+        .is_none()
+    {
+        let selected = settings.selected_language.trim();
+        let canonical = crate::managers::model::canonical_language_code(selected);
+        settings.remote_transcription_language =
+            if selected.is_empty() || canonical.eq_ignore_ascii_case("auto") {
+                "auto".to_string()
+            } else {
+                canonical.to_string()
+            };
         updated = true;
     }
 
@@ -1762,6 +1787,33 @@ mod tests {
 
     fn default_settings_json() -> serde_json::Value {
         serde_json::to_value(get_default_settings()).unwrap()
+    }
+
+    #[test]
+    fn old_selected_language_migrates_to_remote_language() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "en".to_string();
+        let old_store = serde_json::json!({ "selected_language": "en" });
+        assert!(apply_settings_migrations(&mut settings, &old_store));
+        assert_eq!(settings.remote_transcription_language, "en");
+    }
+
+    #[test]
+    fn old_auto_language_migrates_to_remote_auto() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "auto".to_string();
+        let old_store = serde_json::json!({ "selected_language": "auto" });
+        assert!(apply_settings_migrations(&mut settings, &old_store));
+        assert_eq!(settings.remote_transcription_language, "auto");
+    }
+
+    #[test]
+    fn legacy_chinese_intent_migrates_to_remote_zh() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "zh-Hant".to_string();
+        let old_store = serde_json::json!({ "selected_language": "zh-Hant" });
+        assert!(apply_settings_migrations(&mut settings, &old_store));
+        assert_eq!(settings.remote_transcription_language, "zh");
     }
 
     /// Every field must survive a partial store: a missing key must never fail
@@ -2306,7 +2358,8 @@ mod tests {
             "overlay_style": "live",
             "chinese_script": "as_transcribed",
             "transcribe_accelerator": "gpu",
-            "transcribe_gpu_device": settings.transcribe_gpu_device
+            "transcribe_gpu_device": settings.transcribe_gpu_device,
+            "remote_transcription_language": "auto"
         });
 
         assert!(!apply_settings_migrations(&mut settings, &raw));

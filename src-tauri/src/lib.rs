@@ -586,15 +586,14 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
         match tauri::async_runtime::block_on(crate::remote_stt::transcribe_with_settings(
             app, &settings, &samples,
         )) {
-            Ok(raw) => {
-                let hint = if settings.selected_language.is_empty()
-                    || settings.selected_language == "auto"
-                {
-                    None
-                } else {
-                    Some(settings.selected_language.clone())
-                };
-                let text = crate::managers::transcription::finish_remote_text(raw, &settings, hint);
+            Ok(remote) => {
+                let hint = crate::managers::transcription::remote_language_hint(&settings);
+                let text = crate::managers::transcription::finish_remote_text(
+                    remote.text,
+                    &settings,
+                    hint,
+                    remote.language,
+                );
                 let elapsed_ms = remote_started.elapsed().as_millis() as u64;
                 if args.json {
                     println!(
@@ -879,6 +878,7 @@ pub fn run(cli_args: CliArgs) {
             helpers::clamshell::is_laptop,
             commands::remote_transcription::change_remote_transcription_enabled_setting,
             commands::remote_transcription::change_remote_transcription_streaming_enabled_setting,
+            commands::remote_transcription::change_remote_transcription_language_setting,
             commands::remote_transcription::set_remote_transcription_provider,
             commands::remote_transcription::change_remote_transcription_base_url_setting,
             commands::remote_transcription::change_remote_transcription_api_key_setting,

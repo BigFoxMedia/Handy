@@ -61,12 +61,20 @@ pub async fn delete_history_entry(
         .map_err(|e| e.to_string())
 }
 
-/// Queues the entry to be transcribed again with the current model. Its
-/// progress and outcome arrive as `TranscriptionJob` events.
+/// Queues the entry to be transcribed again with the current model. An
+/// explicit `language` overrides the Remote STT language for this retry only;
+/// the UI sends `"auto"` to force server detection, or a code to force that
+/// language. `None` keeps the current Remote STT setting and is used internally
+/// for file jobs. If remote fails, the local fallback keeps the local language
+/// setting. Its progress and outcome arrive as `TranscriptionJob` events.
 #[tauri::command]
 #[specta::specta]
-pub fn retry_history_entry_transcription(jobs: State<'_, Arc<TranscriptionJobManager>>, id: i64) {
-    jobs.retry(id);
+pub fn retry_history_entry_transcription(
+    jobs: State<'_, Arc<TranscriptionJobManager>>,
+    id: i64,
+    language: Option<String>,
+) {
+    jobs.retry(id, language);
 }
 
 /// Stops the entry's background transcription: a queued one is dropped, a

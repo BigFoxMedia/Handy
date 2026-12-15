@@ -995,11 +995,15 @@ async deleteHistoryEntry(id: number) : Promise<Result<null, string>> {
 }
 },
 /**
- * Queues the entry to be transcribed again with the current model. Its
+ * Queues the entry to be transcribed again with the current model. An
+ * explicit `language` overrides the Remote STT language for this retry only;
+ * `"auto"` forces server detection, a code forces that language, and `null`
+ * keeps the current Remote STT setting (used internally for file jobs). If
+ * remote fails, the local fallback keeps the local language setting. Its
  * progress and outcome arrive as `TranscriptionJob` events.
  */
-async retryHistoryEntryTranscription(id: number) : Promise<void> {
-    await TAURI_INVOKE("retry_history_entry_transcription", { id });
+async retryHistoryEntryTranscription(id: number, language: string | null) : Promise<void> {
+    await TAURI_INVOKE("retry_history_entry_transcription", { id, language });
 },
 /**
  * Stops the entry's background transcription: a queued one is dropped, a
@@ -1060,6 +1064,14 @@ async changeRemoteTranscriptionEnabledSetting(enabled: boolean) : Promise<Result
 async changeRemoteTranscriptionStreamingEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_remote_transcription_streaming_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeRemoteTranscriptionLanguageSetting(language: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_remote_transcription_language_setting", { language }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1219,7 +1231,7 @@ selected_channel?: number | null; clamshell_microphone?: string | null; selected
  * Every language the person dictates in (codes, e.g. ["en", "zh"]),
  * picked during onboarding. Empty until then.
  */
-spoken_languages?: string[]; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; model_unload_timeout?: ModelUnloadTimeout; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; remote_transcription_enabled?: boolean; remote_transcription_streaming_enabled?: boolean; remote_transcription_provider_id?: string; remote_transcription_providers?: TranscriptionProvider[]; remote_transcription_api_keys?: SecretMap; remote_transcription_models?: Partial<{ [key in string]: string }>; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
+spoken_languages?: string[]; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; model_unload_timeout?: ModelUnloadTimeout; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; remote_transcription_enabled?: boolean; remote_transcription_streaming_enabled?: boolean; remote_transcription_language?: string; remote_transcription_provider_id?: string; remote_transcription_providers?: TranscriptionProvider[]; remote_transcription_api_keys?: SecretMap; remote_transcription_models?: Partial<{ [key in string]: string }>; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
 /**
  * Experimental, macOS only: move a Bluetooth headset (AirPods) to this
  * Mac while recording, so its microphone does not return silence while

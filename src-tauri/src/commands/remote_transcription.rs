@@ -54,6 +54,26 @@ pub fn change_remote_transcription_streaming_enabled_setting(
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_remote_transcription_language_setting(
+    app: AppHandle,
+    language: String,
+) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    let language = language.trim();
+    let lower = language.to_ascii_lowercase();
+    let canonical = crate::managers::model::canonical_language_code(&lower);
+    settings.remote_transcription_language =
+        if canonical.is_empty() || canonical.eq_ignore_ascii_case("auto") {
+            "auto".to_string()
+        } else {
+            canonical.to_string()
+        };
+    write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn set_remote_transcription_provider(
     app: AppHandle,
     provider_id: String,
