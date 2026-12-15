@@ -365,7 +365,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             id if id.starts_with("language_select:") => {
                 let language = id.strip_prefix("language_select:").unwrap().to_string();
                 if let Err(e) =
-                    shortcut::change_selected_language_setting(app.clone(), language.clone())
+                    shortcut::change_tray_language_setting(app.clone(), language.clone())
                 {
                     log::error!("Failed to switch language via tray: {}", e);
                     return;
@@ -587,17 +587,12 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
             app, &settings, &samples,
         )) {
             Ok(remote) => {
-                let hint = if settings.remote_transcription_language.is_empty()
-                    || settings.remote_transcription_language == "auto"
-                {
-                    None
-                } else {
-                    Some(settings.remote_transcription_language.clone())
-                };
+                let hint = crate::managers::transcription::remote_language_hint(&settings);
                 let text = crate::managers::transcription::finish_remote_text(
                     remote.text,
                     &settings,
                     hint,
+                    remote.language,
                 );
                 let elapsed_ms = remote_started.elapsed().as_millis() as u64;
                 if args.json {

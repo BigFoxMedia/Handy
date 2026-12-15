@@ -1415,6 +1415,23 @@ fn apply_settings_migrations(
         updated = true;
     }
 
+    // One-time remote language migration. Before this key existed, remote
+    // final requests used selected_language. Carry the old explicit choice
+    // into the new remote setting; auto stays auto.
+    if settings_value
+        .get("remote_transcription_language")
+        .is_none()
+    {
+        let selected = settings.selected_language.trim();
+        settings.remote_transcription_language =
+            if selected.is_empty() || selected.eq_ignore_ascii_case("auto") {
+                "auto".to_string()
+            } else {
+                settings.selected_language.clone()
+            };
+        updated = true;
+    }
+
     // One-time shortcut activation migration (only while the new key is
     // absent): the retired `push_to_talk` bool maps onto the two legacy modes so
     // upgrading users keep exactly the behavior they had. Only fresh installs
@@ -1769,6 +1786,24 @@ mod tests {
 
     fn default_settings_json() -> serde_json::Value {
         serde_json::to_value(get_default_settings()).unwrap()
+    }
+
+    #[test]
+    fn old_selected_language_migrates_to_remote_language() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "en".to_string();
+        let old_store = serde_json::json!({ "selected_language": "en" });
+        assert!(apply_settings_migrations(&mut settings, &old_store));
+        assert_eq!(settings.remote_transcription_language, "en");
+    }
+
+    #[test]
+    fn old_auto_language_migrates_to_remote_auto() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "auto".to_string();
+        let old_store = serde_json::json!({ "selected_language": "auto" });
+        assert!(apply_settings_migrations(&mut settings, &old_store));
+        assert_eq!(settings.remote_transcription_language, "auto");
     }
 
     /// Every field must survive a partial store: a missing key must never fail
@@ -2313,7 +2348,8 @@ mod tests {
             "overlay_style": "live",
             "chinese_script": "as_transcribed",
             "transcribe_accelerator": "gpu",
-            "transcribe_gpu_device": settings.transcribe_gpu_device
+            "transcribe_gpu_device": settings.transcribe_gpu_device,
+            "remote_transcription_language": "auto"
         });
 
         assert!(!apply_settings_migrations(&mut settings, &raw));

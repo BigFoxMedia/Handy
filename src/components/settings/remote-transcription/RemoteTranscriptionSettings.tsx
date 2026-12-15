@@ -44,7 +44,8 @@ export const RemoteTranscriptionSettings: React.FC = () => {
   const healthEndpoint = provider?.health_endpoint ?? "";
   const apiKey = settings?.remote_transcription_api_keys?.[providerId] ?? "";
   const model = settings?.remote_transcription_models?.[providerId] ?? "";
-  const selectedLanguage = settings?.remote_transcription_language ?? "auto";
+  const selectedLanguage =
+    settings?.remote_transcription_language?.trim() || "auto";
   const languageOptions = useMemo(
     () => [
       { value: "auto", label: t("settings.general.language.auto") },

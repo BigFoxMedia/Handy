@@ -716,6 +716,32 @@ pub fn change_selected_language_setting(app: AppHandle, language: String) -> Res
     Ok(())
 }
 
+/// The tray's quick language switch changes both the local and remote
+/// language, preserving the pre-remote-setting behavior of the tray.
+pub fn change_tray_language_setting(app: AppHandle, language: String) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.selected_language = language.clone();
+    settings.remote_transcription_language = language.clone();
+    settings::write_settings(&app, settings);
+    tray::update_tray_menu(&app);
+
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({
+            "setting": "selected_language",
+            "value": language.clone()
+        }),
+    );
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({
+            "setting": "remote_transcription_language",
+            "value": language
+        }),
+    );
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn change_spoken_languages_setting(

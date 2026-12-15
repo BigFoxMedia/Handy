@@ -59,7 +59,12 @@ pub fn change_remote_transcription_language_setting(
     language: String,
 ) -> Result<(), String> {
     let mut settings = get_settings(&app);
-    settings.remote_transcription_language = language;
+    let language = language.trim();
+    settings.remote_transcription_language = if language.is_empty() {
+        "auto".to_string()
+    } else {
+        language.to_string()
+    };
     write_settings(&app, settings);
     Ok(())
 }

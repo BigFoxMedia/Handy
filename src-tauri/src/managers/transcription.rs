@@ -1304,18 +1304,33 @@ fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
     )
 }
 
+/// The explicit remote language to send, normalized to None for auto.
+pub(crate) fn remote_language_hint(settings: &AppSettings) -> Option<String> {
+    let language = settings.remote_transcription_language.trim();
+    if language.is_empty() || language.eq_ignore_ascii_case("auto") {
+        None
+    } else {
+        Some(language.to_string())
+    }
+}
+
 /// Finish text produced by a remote transcription. It runs the same output
 /// filters as the local path (Chinese script conversion, custom-word
 /// correction, filler removal, normalization) without a local model setup.
+/// `detected_language` is the server's reported language; it feeds the output
+/// evidence when the request was Auto.
 pub(crate) fn finish_remote_text(
     raw: String,
     settings: &AppSettings,
     language_hint: Option<String>,
+    detected_language: Option<String>,
 ) -> String {
     let output_language = if settings.translate_to_english {
         OutputLanguageEvidence::TranslatedToEnglish
     } else if let Some(language) = language_hint {
         OutputLanguageEvidence::UserSelected(language)
+    } else if let Some(language) = detected_language {
+        OutputLanguageEvidence::ModelDetected(language)
     } else {
         OutputLanguageEvidence::Unknown
     };
@@ -1334,7 +1349,7 @@ pub(crate) fn remote_language_decision(settings: &AppSettings) -> LanguageDecisi
     }
 
     let language = settings.remote_transcription_language.trim();
-    if language.is_empty() || language == "auto" {
+    if language.is_empty() || language.eq_ignore_ascii_case("auto") {
         LanguageDecision {
             language: None,
             source: LanguageSource::Model,
@@ -1364,13 +1379,15 @@ pub(crate) fn remote_language_decision_with_detected(
                 && !language.eq_ignore_ascii_case("unknown") =>
         {
             let requested = settings.remote_transcription_language.trim();
+            let requested_auto = requested.is_empty() || requested.eq_ignore_ascii_case("auto");
+            let source = if requested_auto || !requested.eq_ignore_ascii_case(language.as_str()) {
+                LanguageSource::Model
+            } else {
+                LanguageSource::Selected
+            };
             LanguageDecision {
                 language: Some(language),
-                source: if requested.is_empty() || requested == "auto" {
-                    LanguageSource::Model
-                } else {
-                    LanguageSource::Selected
-                },
+                source,
             }
         }
         _ => remote_language_decision(settings),
@@ -2118,6 +2135,14 @@ mod tests {
         let forced = remote_language_decision_with_detected(&settings, Some("he".to_string()));
         assert_eq!(forced.language.as_deref(), Some("he"));
         assert_eq!(forced.source, LanguageSource::Selected);
+
+        let mismatch = remote_language_decision_with_detected(&settings, Some("en".to_string()));
+        assert_eq!(mismatch.language.as_deref(), Some("en"));
+        assert_eq!(mismatch.source, LanguageSource::Model);
+
+        settings.remote_transcription_language = "Auto".to_string();
+        let case_auto = remote_language_decision_with_detected(&settings, Some("en".to_string()));
+        assert_eq!(case_auto.source, LanguageSource::Model);
     }
 
     #[test]

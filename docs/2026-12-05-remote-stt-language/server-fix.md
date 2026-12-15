@@ -182,6 +182,7 @@ Verification evidence:
 Residual limitation: the auto (`language` omitted) `stt-mixed` path still
 misclassified a deliberately Hebrew-accented synthetic English clip as Hebrew,
 because the language ID judged the clip itself Hebrew. The robust fix for
-accented English is the explicit `language=en` path. Handy's default
-`selected_language` is `auto`, which omits the field; users dictating English
-should select English in Handy (or otherwise send `language=en`).
+accented English is the explicit `language=en` path. Handy's default Remote STT
+language is `auto`, which omits the field; users dictating English should set
+the Remote STT language to English (or otherwise send `language=en`). Existing
+stores migrate their old `selected_language` choice into the new remote setting.

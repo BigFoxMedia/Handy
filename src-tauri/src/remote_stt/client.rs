@@ -67,8 +67,8 @@ fn base(provider: &TranscriptionProvider) -> &str {
 /// The value to send as the `language` form field. `None`, empty and `auto`
 /// are omitted so the server detects.
 fn form_language(language: Option<&str>) -> Option<String> {
-    let language = language?;
-    if language.is_empty() || language == "auto" {
+    let language = language?.trim();
+    if language.is_empty() || language.eq_ignore_ascii_case("auto") {
         return None;
     }
     Some(match language {
@@ -522,6 +522,8 @@ mod tests {
         assert_eq!(form_language(None), None);
         assert_eq!(form_language(Some("")), None);
         assert_eq!(form_language(Some("auto")), None);
+        assert_eq!(form_language(Some(" Auto ")), None);
+        assert_eq!(form_language(Some(" en ")), Some("en".to_string()));
     }
 
     #[test]
