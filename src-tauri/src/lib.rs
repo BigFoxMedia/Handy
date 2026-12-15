@@ -586,7 +586,7 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
         match tauri::async_runtime::block_on(crate::remote_stt::transcribe_with_settings(
             app, &settings, &samples,
         )) {
-            Ok(raw) => {
+            Ok(remote) => {
                 let hint = if settings.selected_language.is_empty()
                     || settings.selected_language == "auto"
                 {
@@ -594,7 +594,11 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
                 } else {
                     Some(settings.selected_language.clone())
                 };
-                let text = crate::managers::transcription::finish_remote_text(raw, &settings, hint);
+                let text = crate::managers::transcription::finish_remote_text(
+                    remote.text,
+                    &settings,
+                    hint,
+                );
                 let elapsed_ms = remote_started.elapsed().as_millis() as u64;
                 if args.json {
                     println!(

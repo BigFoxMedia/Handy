@@ -617,10 +617,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           <Button
             onClick={() => {
               setRetryDialogOpen(false);
-              void retryTranscription(
-                entry.id,
-                retryLanguage === "auto" ? null : retryLanguage,
-              );
+              void retryTranscription(entry.id, retryLanguage);
             }}
             variant="primary"
             size="md"

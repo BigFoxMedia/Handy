@@ -35,11 +35,12 @@ hardcoded.
 ## Retry with a language
 
 Each History entry's retry button opens a small dialog. The dialog defaults to
-the current app language (or the language explicitly selected when the entry
-was recorded). Choosing Auto omits the `language` field and lets the server
-detect; choosing a language sends it for that retry only. The background job
-overrides the app setting for that one run and records the resulting language
-in History.
+the current selected transcription language (or the language explicitly selected
+when the entry was recorded). Choosing Auto sends `auto`, so the client omits
+the `language` field and lets the server detect; choosing a language sends it
+for that retry only. The background job overrides the app setting for that one
+run. If the server reports its language in the `X-STT-Language` header, History
+records that; otherwise it records the request intent.
 
 ## Request contract
 

@@ -164,20 +164,20 @@ Backups and rollback:
 
 Verification evidence:
 
-| Path | Request | Result |
-|---|---|---|
-| CT 151 direct | Hebrew audio, `language=en` | `X-STT-Engine: parakeet`, `X-STT-Language: en`; not `ivrit`/Hebrew |
-| CT 151 direct | Hebrew audio, `language=he` | `X-STT-Engine: ivrit`, Hebrew text |
-| CT 151 direct | English audio, auto | `parakeet`, English text |
-| CT 151 direct | English audio, `language=en` | `parakeet`, English text |
-| VM 200 direct | Hebrew audio, `language=en` | `parakeet`, not `ivrit` |
-| VM 200 direct | Hebrew audio, `language=he` | `ivrit`, Hebrew |
-| VM 200 direct | English auto / `language=en` | `parakeet`, English |
-| nginx `127.0.0.1:29100` | Hebrew audio, `language=en` | `X-Audio-Backend: vm200`, `parakeet`, not `ivrit` |
-| nginx | English auto | `vm200`, `parakeet`, English |
-| LiteLLM `stt-mixed` | Hebrew audio, `language=en` | `vm200`, `parakeet`, not `ivrit` |
-| LiteLLM `stt-mixed` | Hebrew audio, `language=he` | `ivrit`, Hebrew |
-| LiteLLM `stt-whisper-local` | English audio, `language=en` | final mode, `parakeet`, English |
+| Path                        | Request                      | Result                                                             |
+| --------------------------- | ---------------------------- | ------------------------------------------------------------------ |
+| CT 151 direct               | Hebrew audio, `language=en`  | `X-STT-Engine: parakeet`, `X-STT-Language: en`; not `ivrit`/Hebrew |
+| CT 151 direct               | Hebrew audio, `language=he`  | `X-STT-Engine: ivrit`, Hebrew text                                 |
+| CT 151 direct               | English audio, auto          | `parakeet`, English text                                           |
+| CT 151 direct               | English audio, `language=en` | `parakeet`, English text                                           |
+| VM 200 direct               | Hebrew audio, `language=en`  | `parakeet`, not `ivrit`                                            |
+| VM 200 direct               | Hebrew audio, `language=he`  | `ivrit`, Hebrew                                                    |
+| VM 200 direct               | English auto / `language=en` | `parakeet`, English                                                |
+| nginx `127.0.0.1:29100`     | Hebrew audio, `language=en`  | `X-Audio-Backend: vm200`, `parakeet`, not `ivrit`                  |
+| nginx                       | English auto                 | `vm200`, `parakeet`, English                                       |
+| LiteLLM `stt-mixed`         | Hebrew audio, `language=en`  | `vm200`, `parakeet`, not `ivrit`                                   |
+| LiteLLM `stt-mixed`         | Hebrew audio, `language=he`  | `ivrit`, Hebrew                                                    |
+| LiteLLM `stt-whisper-local` | English audio, `language=en` | final mode, `parakeet`, English                                    |
 
 Residual limitation: the auto (`language` omitted) `stt-mixed` path still
 misclassified a deliberately Hebrew-accented synthetic English clip as Hebrew,
@@ -185,4 +185,3 @@ because the language ID judged the clip itself Hebrew. The robust fix for
 accented English is the explicit `language=en` path. Handy's default
 `selected_language` is `auto`, which omits the field; users dictating English
 should select English in Handy (or otherwise send `language=en`).
-

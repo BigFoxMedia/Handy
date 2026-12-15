@@ -8,7 +8,9 @@ pub mod health;
 pub mod preview;
 pub mod wav;
 
-pub use client::{health_check, transcribe, transcribe_preview, RemoteTranscribeOptions};
+pub use client::{
+    health_check, transcribe, transcribe_preview, RemoteTranscribeOptions, RemoteTranscription,
+};
 pub use health::{HealthSnapshot, RemoteHealthMonitor};
 pub use preview::{RemotePreviewManager, RemotePreviewRouter};
 
@@ -18,7 +20,7 @@ pub async fn transcribe_with_settings(
     app: &AppHandle,
     settings: &AppSettings,
     audio: &[f32],
-) -> Result<String, String> {
+) -> Result<RemoteTranscription, String> {
     let provider_id = settings.remote_transcription_provider_id.clone();
     let provider = settings
         .remote_transcription_provider(&provider_id)

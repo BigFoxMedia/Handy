@@ -8,7 +8,7 @@ use crate::managers::model::ModelManager;
 use crate::managers::transcription::policy::{live_decode, LiveDecode, ModelTraits};
 use crate::managers::transcription::StreamWorkKind;
 use crate::managers::transcription::{
-    finish_remote_text, remote_language_decision, Transcription, TranscriptionManager,
+    finish_remote_text, remote_language_decision_with_detected, Transcription, TranscriptionManager,
 };
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::remote_stt::{self, RemotePreviewManager, TranscriptionSourceEvent};
@@ -880,7 +880,7 @@ impl ShortcutAction for TranscribeAction {
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
                             }
-                            Some(Ok(text)) => {
+                            Some(Ok(remote)) => {
                                 let provider_id =
                                     settings_at_stop.remote_transcription_provider_id.clone();
                                 let language_hint = if settings_at_stop.selected_language.is_empty()
@@ -890,12 +890,18 @@ impl ShortcutAction for TranscribeAction {
                                 } else {
                                     Some(settings_at_stop.selected_language.clone())
                                 };
-                                let text =
-                                    finish_remote_text(text, &settings_at_stop, language_hint);
+                                let text = finish_remote_text(
+                                    remote.text,
+                                    &settings_at_stop,
+                                    language_hint,
+                                );
                                 emit_transcription_source(&ah, "remote", Some(provider_id), None);
                                 Ok(Transcription {
                                     text,
-                                    language: Some(remote_language_decision(&settings_at_stop)),
+                                    language: Some(remote_language_decision_with_detected(
+                                        &settings_at_stop,
+                                        remote.language,
+                                    )),
                                 })
                             }
                             Some(Err(e)) => {

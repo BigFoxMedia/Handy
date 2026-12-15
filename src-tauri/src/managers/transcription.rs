@@ -1086,6 +1086,18 @@ impl TranscriptionManager {
     /// `audio` runs with: the loaded model, the settings, and the language
     /// resolved for it.
     fn batch_context(&self, audio: &[f32]) -> Result<BatchContext> {
+        let settings = get_settings(&self.app_handle);
+        self.batch_context_with_settings(audio, settings)
+    }
+
+    /// As `batch_context`, but with caller-supplied settings. Background retry
+    /// uses this to override the language for one job without changing the
+    /// persisted setting.
+    fn batch_context_with_settings(
+        &self,
+        audio: &[f32],
+        settings: AppSettings,
+    ) -> Result<BatchContext> {
         {
             let mut is_loading = self.is_loading.lock().unwrap();
             while *is_loading {
@@ -1096,7 +1108,6 @@ impl TranscriptionManager {
             return Err(anyhow::anyhow!("Model is not loaded for transcription."));
         };
 
-        let settings = get_settings(&self.app_handle);
         // Validate against the model that's actually loaded (which can differ
         // from settings.selected_model when a caller loaded a specific model —
         // e.g. the --transcribe-file path's --model), not the persisted
@@ -1330,6 +1341,32 @@ pub(crate) fn remote_language_decision(settings: &AppSettings) -> LanguageDecisi
             language: Some(language.to_string()),
             source: LanguageSource::Selected,
         }
+    }
+}
+
+/// The decision to record when the remote server reports a language. The
+/// source is Selected when the client forced a code, Model when it let the
+/// server detect. Without a server language, fall back to the request intent.
+pub(crate) fn remote_language_decision_with_detected(
+    settings: &AppSettings,
+    detected: Option<String>,
+) -> LanguageDecision {
+    if settings.translate_to_english {
+        return remote_language_decision(settings);
+    }
+    match detected {
+        Some(language) => {
+            let requested = settings.selected_language.trim();
+            LanguageDecision {
+                language: Some(language),
+                source: if requested.is_empty() || requested == "auto" {
+                    LanguageSource::Model
+                } else {
+                    LanguageSource::Selected
+                },
+            }
+        }
+        None => remote_language_decision(settings),
     }
 }
 

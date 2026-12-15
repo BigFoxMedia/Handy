@@ -20,8 +20,8 @@ use crate::actions::process_transcription_output;
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::transcription::{
-    finish_remote_text, panic_payload_message, remote_language_decision, ChunkControl,
-    Transcription, TranscriptionManager,
+    finish_remote_text, panic_payload_message, remote_language_decision_with_detected,
+    ChunkControl, Transcription, TranscriptionManager,
 };
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::remote_stt;
@@ -326,6 +326,7 @@ impl TranscriptionJobManager {
             return Err(anyhow!("Recording has no audio samples"));
         }
 
+        let local_language = language.clone();
         let mut settings = get_settings(&self.app);
         if let Some(language) = language {
             settings.selected_language = language;
@@ -346,7 +347,7 @@ impl TranscriptionJobManager {
             match tauri::async_runtime::block_on(remote_stt::transcribe_with_settings(
                 &self.app, &settings, &samples,
             )) {
-                Ok(raw) => {
+                Ok(remote) => {
                     if cancelled.load(Ordering::Acquire) {
                         return Ok(JobEnd::Cancelled);
                     }
@@ -357,17 +358,24 @@ impl TranscriptionJobManager {
                     } else {
                         Some(settings.selected_language.clone())
                     };
-                    let text = finish_remote_text(raw, &settings, hint);
+                    let text = finish_remote_text(remote.text, &settings, hint);
                     control.progress(samples.len(), samples.len());
                     Some(Transcription {
                         text,
-                        language: Some(remote_language_decision(&settings)),
+                        language: Some(remote_language_decision_with_detected(
+                            &settings,
+                            remote.language,
+                        )),
                     })
                 }
                 Err(e) => {
                     warn!("Remote STT failed for history entry {}: {}", entry_id, e);
                     if tm.local_model_available(&settings) {
-                        match tm.transcribe_in_chunks(samples, &control) {
+                        match tm.transcribe_in_chunks_with_language(
+                            samples,
+                            &control,
+                            local_language.clone(),
+                        ) {
                             Ok(result) => result,
                             Err(local_error) => {
                                 return Err(anyhow!(
@@ -381,7 +389,7 @@ impl TranscriptionJobManager {
                 }
             }
         } else {
-            tm.transcribe_in_chunks(samples, &control)?
+            tm.transcribe_in_chunks_with_language(samples, &control, local_language.clone())?
         };
 
         let Some(Transcription { text, language }) = transcription else {
